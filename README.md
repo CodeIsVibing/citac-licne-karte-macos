@@ -46,4 +46,13 @@ sudo rm -r "/Library/Application Support/srb-id-pkcs11"
 
 Modul srb-id-pkcs11 nije zvaničan softver MUP-a. To je open-source projekat koji je napisao Nikola Ubavić i koji se distribuira bez garancije. Modul ima pristup kartici i PIN-u. Ova skripta preuzima tačno određenu verziju modula sa GitHub stranice projekta i odbija svaki fajl čiji se otisak razlikuje od proverenog.
 
-Testirano na macOS 26 (Apple Silicon) sa novom ličnom kartom (ATR "SCE 8.0-C2V0") i čitačem Hama.
+## Testirano
+
+Na macOS 26 (Apple Silicon), sa sledećim kombinacijama:
+
+| Čitač | Lična karta |
+|---|---|
+| Hama | nova kartica (ATR "SCE 8.0-C2V0") |
+| Realtek "Generic Smart Card Reader Interface" (USB `0bda:0165`) | Gemalto kartica, izdavana od 2014. |
+
+Čitači ne traže poseban drajver. macOS ih prepoznaje preko ugrađenog CCID drajvera.
