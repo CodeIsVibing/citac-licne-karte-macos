@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.1.0 (2026-11-29)
+
+- Prijava ličnom kartom u Safari-ju, Chrome-u i Brave-u: aplikacija sada nosi sistemski drajver za karticu (CryptoTokenKit ekstenzija, ad-hoc potpis, bez Apple Developer naloga).
+- Drajver čita sertifikate i ključeve iz PKCS#15 dela kartice, traži PIN preko macOS prozora i potpisuje na kartici. Padding (PKCS#1 v1.5 i PSS za TLS 1.3) radi macOS.
+- `install.sh` registruje drajver za korisnika, a aplikacija ga registruje i pri svakom pokretanju.
+- Ekran „Prijava na eUpravu“ prikazuje i stanje sistemskog drajvera.
+- `--probe` režim: čita pravu karticu i ispisuje samo nazive polja i maskirane vrednosti, za podršku korisnicima.
+- Potvrđeno na pravoj kartici (ATR "SCE 8.0-C2V0"): čitanje svih polja i fotografije, provera PIN brojača, macOS dodaje token sa sertifikatom sa kartice.
+
 ## v2.0.0 (2026-11-29)
 
 - Nova Mac aplikacija **Čitač lične karte** (Apple Silicon i Intel, macOS 14+), instalira se istom komandom iz Terminala.

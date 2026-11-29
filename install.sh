@@ -5,8 +5,8 @@
 # Usage: curl -fsSL https://raw.githubusercontent.com/CodeIsVibing/citac-licne-karte-macos/main/install.sh | bash
 set -euo pipefail
 
-APP_VERSION="2.0.0"
-APP_SHA="c00a5177ca2f8fc3815274a128358296a2bfa6b987d8aec81c946c20e06d1c6e"
+APP_VERSION="2.1.0"
+APP_SHA="1675ce705f0f94e590295198ceda33f1a7a2b4d84bd62b5ad2685a83b05d7668"
 REPO="CodeIsVibing/citac-licne-karte-macos"
 ZIP_URL="https://github.com/$REPO/releases/download/v$APP_VERSION/Citac-licne-karte-$APP_VERSION.zip"
 APP_NAME="Čitač lične karte.app"
@@ -41,12 +41,19 @@ sudo ditto "$TMP/unzipped/$APP_NAME" "$APP_PATH"
 say "3/3 Podesavam Firefox za prijavu licnom kartom..."
 sudo /bin/bash "$APP_PATH/Contents/Resources/setup-firefox.sh"
 
+# Card driver for Safari, Chrome and Brave: register it for this user
+if [ "$(id -u)" != "0" ]; then
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP_PATH" || true
+  pluginkit -a "$APP_PATH/Contents/PlugIns/CitacToken.appex" || true
+fi
+
 say "Gotovo."
 cat <<'MSG'
 Aplikacija "Čitač lične karte" je u folderu Applications i u Launchpad-u.
   - Za citanje i stampu: otvorite aplikaciju i ubacite karticu u citac.
-  - Za eUpravu i eFakturu: zatvorite Firefox (Cmd + Q) ako je bio otvoren,
-    pa ga otvorite ponovo. Uputstvo je u aplikaciji, deo "Prijava na eUpravu".
+  - Za eUpravu i eFakturu: izvadite i ponovo ubacite licnu kartu, pa se
+    prijavite u Safari-ju, Chrome-u, Brave-u ili Firefox-u. Ako je Firefox
+    bio otvoren, zatvorite ga (Cmd + Q) i otvorite ponovo.
 MSG
 
 if [ -z "${CITAC_NO_OPEN:-}" ] && [ "$(id -u)" != "0" ]; then

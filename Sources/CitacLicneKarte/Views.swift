@@ -383,7 +383,7 @@ struct FirefoxView: View {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Prijava ličnom kartom").font(.system(size: 26, weight: .semibold)).tracking(-0.3)
-                    Text("Za prijavu na eUpravu i eFakturu na Mac-u koristi se Firefox. Aplikacija ga podešava jednim klikom.")
+                    Text("Lična karta radi u Firefox-u preko modula, a u Safari-ju, Chrome-u i Brave-u preko sistemskog drajvera iz ove aplikacije. Kada portal zatraži PIN, macOS prikazuje svoj prozor za unos.")
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 VStack(spacing: 0) {
@@ -392,6 +392,8 @@ struct FirefoxView: View {
                     CheckRow(ok: status.module, title: "Modul za ličnu kartu je instaliran")
                     Divider().padding(.leading, 40)
                     CheckRow(ok: status.policy, title: "Firefox koristi ličnu kartu")
+                    Divider().padding(.leading, 40)
+                    CheckRow(ok: status.systemDriver, title: "Safari, Chrome i Brave (sistemski drajver, novo)")
                 }
                 .background(RoundedRectangle(cornerRadius: 10).fill(.background.secondary))
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(.separator.opacity(0.6), lineWidth: 0.5))

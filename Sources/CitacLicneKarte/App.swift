@@ -1,4 +1,5 @@
 import SwiftUI
+import CryptoTokenKit
 
 @main
 struct CitacApp: App {
@@ -7,6 +8,7 @@ struct CitacApp: App {
 
     init() {
         if CommandLine.arguments.contains("--self-test") { SelfTest.run() }
+        if CommandLine.arguments.contains("--probe") { Probe.run() }
         // --pdf <path>: writes the demo ID printout, for checking the layout
         if let i = CommandLine.arguments.firstIndex(of: "--pdf"), i + 1 < CommandLine.arguments.count,
            let doc = CardMonitor(demo: true).current {
@@ -14,6 +16,7 @@ struct CitacApp: App {
             exit(0)
         }
         NSApplication.shared.setActivationPolicy(.regular)
+        TokenDriverRegistration.register()
     }
 
     var body: some Scene {
@@ -153,6 +156,37 @@ enum SelfTest {
 
             print(failures == 0 ? "SELF-TEST OK" : "SELF-TEST FAILED (\(failures))")
             exit(failures == 0 ? 0 : 1)
+        }
+        sem.wait()
+    }
+}
+
+// MARK: - Probe (--probe): reads the real card, prints field labels with masked values.
+
+enum Probe {
+    static func mask(_ s: String) -> String { s.isEmpty ? "" : String(s.prefix(1)) + String(repeating: "•", count: max(0, s.count - 1)) }
+
+    static func run() {
+        let sem = DispatchSemaphore(value: 0)
+        Task.detached {
+            do {
+                guard let mgr = TKSmartCardSlotManager.default else { print("no slot manager"); exit(1) }
+                for _ in 0..<30 where mgr.slotNames.isEmpty { try await Task.sleep(for: .milliseconds(100)) }
+                guard let name = mgr.slotNames.first else { print("no reader after 3 s"); exit(1) }
+                guard let slot = await mgr.getSlot(withName: name), let card = slot.makeSmartCard() else { print("no card"); exit(1) }
+                let atr = [UInt8](slot.atr?.bytes ?? Data())
+                print("reader:", name, "atr:", atr.map { String(format: "%02X", $0) }.joined())
+                guard try await card.beginSession() else { print("session refused"); exit(1) }
+                defer { card.endSession() }
+                var reader = CardReader(io: SmartCardIO(card: card, atr: atr))
+                reader.progress = { print("step:", $0.title) }
+                let d = try await reader.read()
+                print("kind:", d.kind.rawValue, "| photo bytes:", d.photo?.count ?? 0,
+                      "| photo decodes:", d.photo.flatMap { NSImage(data: $0) } != nil, "| daysLeft:", d.daysLeft.map(String.init) ?? "nil")
+                for g in d.groups { print("[\(g.title)]"); for f in g.fields { print("  \(f.label): \(mask(f.value)) (\(f.value.count))") } }
+                if d.kind != .medical { print("pin tries left:", (try? await reader.pinTriesLeft()).flatMap { $0 }.map(String.init) ?? "nil") }
+                exit(0)
+            } catch { print("ERROR:", error.localizedDescription, error); exit(1) }
         }
         sem.wait()
     }

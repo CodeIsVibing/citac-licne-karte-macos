@@ -27,15 +27,18 @@ Potreban je macOS 14 (Sonoma) ili noviji, na Apple Silicon ili Intel Mac-u.
 - **Kopiranje jednim klikom:** klik na JMBG, adresu ili bilo koji podatak ga kopira.
 - **Lista očitanih dokumenata** sa izvozom u Excel (CSV). Lista postoji samo dok je aplikacija otvorena.
 - **Upozorenje za istek:** narandžasto kada dokument ističe za manje od 60 dana, crveno kada je istekao.
-- **Prijava na eUpravu i eFakturu:** provera da li je Firefox podešen i podešavanje jednim klikom.
+- **Prijava na eUpravu i eFakturu** u Safari-ju, Chrome-u, Brave-u i Firefox-u.
 - **Promena PIN-a** lične karte, uz prikaz broja preostalih pokušaja.
 - **Ažuriranje:** aplikacija javlja kada izađe nova verzija i instalira je jednim klikom.
 
 ## Prijava na eUpravu i eFakturu
 
-MUP ne izdaje softver za lične karte za macOS. Brave, Chrome i Safari na macOS-u uzimaju sertifikate samo od sistema, a sistem ne ume da pročita srpsku ličnu kartu. Firefox može direktno da učita modul za karticu, pa se za prijavu koristi Firefox.
+MUP ne izdaje softver za lične karte za macOS. Aplikacija zato donosi dva puta do prijave:
 
-Instalacija sve podešava. U aplikaciji, u delu **Prijava na eUpravu**, vidite stanje i dugmad koja otvaraju portale u Firefox-u.
+- **Safari, Chrome i Brave** (od verzije 2.1.0): aplikacija instalira sistemski drajver za srpsku ličnu kartu. Kada portal zatraži sertifikat, izaberite sertifikat sa lične karte. macOS onda prikazuje svoj prozor za PIN.
+- **Firefox**: instalacija dodaje modul srb-id-pkcs11 u Firefox.
+
+Posle instalacije izvadite ličnu kartu i ubacite je ponovo, da je macOS prepozna preko novog drajvera. U aplikaciji, u delu **Prijava na eUpravu**, vidite stanje oba puta i dugmad koja otvaraju portale.
 
 ## Zašto Terminal
 
@@ -44,6 +47,7 @@ Aplikacija se distribuira preko GitHub-a, bez Apple Developer naloga. Komanda u 
 ## Uklanjanje
 
 ```bash
+pluginkit -r "/Applications/Čitač lične karte.app/Contents/PlugIns/CitacToken.appex"
 sudo rm -rf "/Applications/Čitač lične karte.app"
 sudo defaults delete /Library/Preferences/org.mozilla.firefox SecurityDevices
 sudo rm -r "/Library/Application Support/srb-id-pkcs11"
@@ -52,6 +56,7 @@ sudo rm -r "/Library/Application Support/srb-id-pkcs11"
 ## Bezbednost i licence
 
 - Protokol za čitanje kartica preuzet je iz projekta [Baš Čelik](https://github.com/ubavic/bas-celik) (© Nikola Ubavić, MIT licenca) i prepisan u Swift.
+- Sistemski drajver za Safari, Chrome i Brave koristi raspored kartice i komande iz srb-id-pkcs11. Kartica potpisuje, a PIN se šalje direktno kartici preko macOS prozora za PIN.
 - Modul za prijavu u Firefox-u je [srb-id-pkcs11](https://github.com/ubavic/srb-id-pkcs11) (Nikola Ubavić, javno dobro). Aplikacija nosi tačno određenu verziju (v0.6.0), proverenu po SHA-256 otisku.
 - Ovo nije zvanični softver MUP-a ni RFZO-a. Izveštaj koji aplikacija štampa nije zvanična isprava.
 

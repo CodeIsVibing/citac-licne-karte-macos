@@ -38,7 +38,20 @@ done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 rm -rf "$(dirname "$ICONSET")"
 
-codesign --force --deep --sign - --entitlements packaging/entitlements.plist "$APP"
+# CryptoTokenKit driver (Safari, Chrome, Brave login), built as an app extension
+APPEX="$APP/Contents/PlugIns/CitacToken.appex"
+mkdir -p "$APPEX/Contents/MacOS"
+for arch in arm64 x86_64; do
+  swiftc -O -parse-as-library -module-name CitacToken -target $arch-apple-macos14 \
+    -Xlinker -e -Xlinker _NSExtensionMain -framework CryptoTokenKit \
+    Extension/Token.swift -o ".build/CitacToken-$arch"
+done
+lipo -create .build/CitacToken-arm64 .build/CitacToken-x86_64 -output "$APPEX/Contents/MacOS/CitacToken"
+sed "s/__VERSION__/$VERSION/g" Extension/Info.plist > "$APPEX/Contents/Info.plist"
+
+# Sign inside out: the extension keeps its own sandbox entitlements
+codesign --force --sign - --entitlements Extension/entitlements.plist "$APPEX"
+codesign --force --sign - --entitlements packaging/entitlements.plist "$APP"
 codesign --verify --deep --strict "$APP"
 ditto -c -k --keepParent "$APP" "$ZIP"
 echo "ZIP: $ZIP"

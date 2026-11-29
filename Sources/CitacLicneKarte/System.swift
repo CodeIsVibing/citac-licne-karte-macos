@@ -18,6 +18,7 @@ struct FirefoxStatus: Equatable {
     var firefox = false
     var module = false
     var policy = false
+    var systemDriver = false
     var ready: Bool { firefox && module && policy }
 
     static func check() -> FirefoxStatus {
@@ -25,7 +26,8 @@ struct FirefoxStatus: Equatable {
         let devices = (NSDictionary(contentsOfFile: policy)?["SecurityDevices"] as? [String: Any])?["Add"] as? [String: String]
         return FirefoxStatus(firefox: fm.fileExists(atPath: app.path),
                              module: fm.fileExists(atPath: module),
-                             policy: devices?.values.contains(module) == true)
+                             policy: devices?.values.contains(module) == true,
+                             systemDriver: TokenDriverRegistration.isRegistered())
     }
 }
 
@@ -167,5 +169,32 @@ enum Output {
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
         do { try data.write(to: url); return url } catch { return nil }
+    }
+}
+
+// MARK: - CryptoTokenKit driver
+
+enum TokenDriverRegistration {
+    static let id = "rs.codeisvibing.citac-licne-karte.token"
+    static var appex: String { Bundle.main.bundlePath + "/Contents/PlugIns/CitacToken.appex" }
+
+    /// Registers the bundled card driver for the current user, so Safari, Chrome and Brave see the ID card.
+    static func register() {
+        guard FileManager.default.fileExists(atPath: appex) else { return }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/pluginkit")
+        p.arguments = ["-a", appex]
+        try? p.run()
+    }
+
+    /// True when macOS lists the driver as a smart card extension.
+    static func isRegistered() -> Bool {
+        let p = Process(), out = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/pluginkit")
+        p.arguments = ["-m", "-i", id]
+        p.standardOutput = out
+        guard (try? p.run()) != nil else { return false }
+        p.waitUntilExit()
+        return String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).contains(id)
     }
 }
