@@ -1,0 +1,171 @@
+import AppKit
+import PDFKit
+import SwiftUI
+
+enum Repo {
+    static let slug = "CodeIsVibing/citac-licne-karte-macos"
+    static let installCommand = "curl -fsSL https://raw.githubusercontent.com/\(slug)/main/install.sh | bash"
+    static var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev" }
+}
+
+// MARK: - Firefox login setup
+
+struct FirefoxStatus: Equatable {
+    static let app = URL(fileURLWithPath: "/Applications/Firefox.app")
+    static let module = "/Library/Application Support/srb-id-pkcs11/libsrb-id-pkcs11.dylib"
+    static let policy = "/Library/Preferences/org.mozilla.firefox.plist"
+
+    var firefox = false
+    var module = false
+    var policy = false
+    var ready: Bool { firefox && module && policy }
+
+    static func check() -> FirefoxStatus {
+        let fm = FileManager.default
+        let devices = (NSDictionary(contentsOfFile: policy)?["SecurityDevices"] as? [String: Any])?["Add"] as? [String: String]
+        return FirefoxStatus(firefox: fm.fileExists(atPath: app.path),
+                             module: fm.fileExists(atPath: module),
+                             policy: devices?.values.contains(module) == true)
+    }
+}
+
+enum Admin {
+    /// Runs a shell command as root behind the standard macOS password dialog.
+    static func run(_ command: String, prompt: String) async -> Result<String, Error> {
+        let script = "do shell script \(appleQuote(command)) with prompt \(appleQuote(prompt)) with administrator privileges"
+        return await Task.detached {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            p.arguments = ["-e", script]
+            let out = Pipe(), err = Pipe()
+            p.standardOutput = out; p.standardError = err
+            do { try p.run() } catch { return .failure(error) }
+            p.waitUntilExit()
+            let o = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            let e = String(decoding: err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            if p.terminationStatus == 0 { return .success(o) }
+            if e.contains("-128") { return .failure(AdminError.cancelled) }
+            return .failure(AdminError.failed(e.isEmpty ? o : e))
+        }.value
+    }
+
+    private static func appleQuote(_ s: String) -> String {
+        "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+    }
+
+    static func shellQuote(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+}
+
+enum AdminError: LocalizedError {
+    case cancelled, failed(String)
+    var errorDescription: String? {
+        switch self {
+        case .cancelled: return "Podešavanje je otkazano. Ništa nije promenjeno."
+        case .failed(let m): return "Podešavanje nije uspelo: \(m.trimmingCharacters(in: .whitespacesAndNewlines))"
+        }
+    }
+}
+
+enum FirefoxSetup {
+    static func run() async -> Result<String, Error> {
+        guard let script = Bundle.main.path(forResource: "setup-firefox", ofType: "sh") else {
+            return .failure(AdminError.failed("Nedostaje setup-firefox.sh u aplikaciji."))
+        }
+        return await Admin.run("/bin/bash " + Admin.shellQuote(script),
+                               prompt: "Čitač lične karte podešava Firefox za prijavu ličnom kartom.")
+    }
+
+    static func open(_ url: String) {
+        guard let u = URL(string: url) else { return }
+        let cfg = NSWorkspace.OpenConfiguration()
+        if FileManager.default.fileExists(atPath: FirefoxStatus.app.path) {
+            NSWorkspace.shared.open([u], withApplicationAt: FirefoxStatus.app, configuration: cfg)
+        } else {
+            NSWorkspace.shared.open(u)
+        }
+    }
+}
+
+// MARK: - Updates
+
+@MainActor
+final class Updater: ObservableObject {
+    @Published var latest: String?
+    @Published var updating = false
+    @Published var error: String?
+
+    func check() async {
+        guard Repo.version != "dev",
+              let url = URL(string: "https://api.github.com/repos/\(Repo.slug)/releases/latest"),
+              let (data, _) = try? await URLSession.shared.data(from: url),
+              let tag = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["tag_name"] as? String
+        else { return }
+        let v = tag.trimmingCharacters(in: CharacterSet(charactersIn: "v"))
+        if v.compare(Repo.version, options: .numeric) == .orderedDescending { latest = v }
+    }
+
+    /// Re-runs the GitHub installer, then relaunches the new copy.
+    func update() async {
+        updating = true
+        defer { updating = false }
+        let result = await Admin.run("export CITAC_NO_OPEN=1; " + Repo.installCommand,
+                                     prompt: "Čitač lične karte instalira novu verziju sa GitHub-a.")
+        switch result {
+        case .success:
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/bin/sh")
+            p.arguments = ["-c", "sleep 1; open " + Admin.shellQuote(Bundle.main.bundlePath)]
+            try? p.run()
+            NSApp.terminate(nil)
+        case .failure(let e):
+            error = e.localizedDescription
+        }
+    }
+}
+
+// MARK: - PDF, print, files
+
+enum Output {
+    static let pageSize = CGSize(width: 595.28, height: 841.89) // A4
+
+    @MainActor
+    static func pdf(_ doc: CardDocument, cyrillic: Bool) -> Data {
+        let renderer = ImageRenderer(content: PrintPage(doc: doc, cyrillic: cyrillic)
+            .frame(width: pageSize.width, height: pageSize.height))
+        let data = NSMutableData()
+        renderer.render { size, draw in
+            var box = CGRect(origin: .zero, size: pageSize)
+            guard let consumer = CGDataConsumer(data: data),
+                  let ctx = CGContext(consumer: consumer, mediaBox: &box, [
+                      kCGPDFContextTitle as String: doc.fullName,
+                      kCGPDFContextCreator as String: "Čitač lične karte",
+                  ] as CFDictionary) else { return }
+            ctx.beginPDFPage(nil)
+            draw(ctx)
+            ctx.endPDFPage()
+            ctx.closePDF()
+        }
+        return data as Data
+    }
+
+    @MainActor
+    static func print(_ doc: CardDocument, cyrillic: Bool) {
+        guard let pdf = PDFDocument(data: pdf(doc, cyrillic: cyrillic)) else { return }
+        let info = NSPrintInfo.shared.copy() as! NSPrintInfo
+        info.topMargin = 0; info.bottomMargin = 0; info.leftMargin = 0; info.rightMargin = 0
+        info.jobDisposition = .spool
+        pdf.printOperation(for: info, scalingMode: .pageScaleToFit, autoRotate: false)?
+            .runModal(for: NSApp.keyWindow ?? NSWindow(), delegate: nil, didRun: nil, contextInfo: nil)
+    }
+
+    /// Shows a save panel. Returns the saved URL.
+    @MainActor @discardableResult
+    static func save(_ data: Data, name: String, type: String) -> URL? {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = name + "." + type
+        panel.directoryURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        do { try data.write(to: url); return url } catch { return nil }
+    }
+}

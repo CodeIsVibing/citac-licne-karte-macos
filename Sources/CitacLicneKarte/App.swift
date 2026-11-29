@@ -1,0 +1,159 @@
+import SwiftUI
+
+@main
+struct CitacApp: App {
+    @StateObject private var monitor = CardMonitor(demo: CommandLine.arguments.contains("--demo"))
+    @StateObject private var updater = Updater()
+
+    init() {
+        if CommandLine.arguments.contains("--self-test") { SelfTest.run() }
+        // --pdf <path>: writes the demo ID printout, for checking the layout
+        if let i = CommandLine.arguments.firstIndex(of: "--pdf"), i + 1 < CommandLine.arguments.count,
+           let doc = CardMonitor(demo: true).current {
+            try? Output.pdf(doc, cyrillic: true).write(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
+            exit(0)
+        }
+        NSApplication.shared.setActivationPolicy(.regular)
+    }
+
+    var body: some Scene {
+        Window("Čitač lične karte", id: "main") {
+            RootView()
+                .environmentObject(monitor)
+                .environmentObject(updater)
+                .frame(minWidth: 820, minHeight: 560)
+        }
+        .defaultSize(width: 980, height: 680)
+        .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("O aplikaciji Čitač lične karte") { About.show() }
+            }
+            CommandGroup(replacing: .newItem) {}
+            CommandGroup(after: .importExport) {
+                Button("Izvezi očitane u Excel (CSV)…") {
+                    Output.save(CSV.make(monitor.history), name: "ocitani-dokumenti", type: "csv")
+                }
+                .keyboardShortcut("e")
+                .disabled(monitor.history.isEmpty)
+                Button("Obriši listu očitanih") { monitor.history.removeAll(); monitor.current = nil; monitor.route = .live }
+                    .disabled(monitor.history.isEmpty)
+            }
+        }
+    }
+}
+
+enum About {
+    static func show() {
+        let credits = NSAttributedString(string: """
+        Čita ličnu kartu i zdravstvenu knjižicu sa čipom, štampa ih i podešava Firefox za prijavu na eUpravu.
+        Podaci ostaju na ovom Mac-u i ne šalju se nigde.
+
+        Protokol kartica preuzet iz projekta Baš Čelik, © Nikola Ubavić, MIT licenca.
+        Modul za prijavu: srb-id-pkcs11, Nikola Ubavić, javno dobro (public domain).
+        Aplikacija nije zvanični softver MUP-a ni RFZO-a.
+
+        github.com/\(Repo.slug)
+        """, attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor])
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: credits, .applicationName: "Čitač lične karte"])
+        NSApp.activate()
+    }
+}
+
+// MARK: - Self-test (--self-test): a virtual card answers APDUs from synthetic files.
+
+final class VirtualCard: CardIO {
+    let atr: [UInt8]
+    let files: [[UInt8]: [UInt8]]   // file id -> content with header
+    let apps: Set<[UInt8]>
+    private var selected: [UInt8]?
+    init(atr: [UInt8], files: [[UInt8]: [UInt8]], apps: Set<[UInt8]>) { self.atr = atr; self.files = files; self.apps = apps }
+
+    func transmit(_ a: [UInt8]) async throws -> [UInt8] {
+        switch (a[1], a[2]) {
+        case (0xA4, 0x04):
+            return apps.contains(Array(a[5..<5 + Int(a[4])])) ? [0x90, 0x00] : [0x6A, 0x82]
+        case (0xA4, _):
+            let id = Array(a[5..<5 + Int(a[4])])
+            guard files[id] != nil else { return [0x6A, 0x82] }
+            selected = id; return [0x90, 0x00]
+        case (0xB0, _):
+            guard let s = selected, let f = files[s] else { return [0x69, 0x86] }
+            let off = Int(a[2]) << 8 | Int(a[3]), le = a[4] == 0 ? 256 : Int(a[4])
+            return Array(f[min(off, f.count)..<min(off + le, f.count)]) + [0x90, 0x00]
+        default:
+            return [0x6D, 0x00]
+        }
+    }
+}
+
+enum SelfTest {
+    static func rec(_ tag: Int, _ v: [UInt8]) -> [UInt8] { [UInt8(tag & 0xFF), UInt8(tag >> 8), UInt8(v.count & 0xFF), UInt8(v.count >> 8)] + v }
+    static func s(_ tag: Int, _ v: String) -> [UInt8] { rec(tag, Array(v.utf8)) }
+    static func u(_ tag: Int, _ v: String) -> [UInt8] { rec(tag, [0xFF, 0xFE] + Array(v.data(using: .utf16LittleEndian)!)) }
+    static func file(_ body: [UInt8], header: Int = 4) -> [UInt8] {
+        [UInt8](repeating: 0, count: header - 2) + [UInt8(body.count & 0xFF), UInt8(body.count >> 8)] + body
+    }
+
+    static func run() {
+        let sem = DispatchSemaphore(value: 0)
+        Task.detached {
+            var failures = 0
+            func check(_ ok: Bool, _ what: String) { if !ok { failures += 1; print("FAIL:", what) } }
+
+            // ID card, Gemalto layout (values invented)
+            let id = VirtualCard(atr: [0x3B, 0x9E, 0x96, 0x80, 0x31, 0xFE, 0x45, 0x53, 0x43, 0x45, 0x20, 0x38, 0x2E, 0x30, 0x2D, 0x43, 0x32, 0x56, 0x30, 0x0D, 0x0A, 0x6C],
+                files: [
+                    [0x0F, 0x02]: file(s(1546, "012345678") + s(1547, "ID") + s(1549, "01012020") + s(1550, "01012030") + s(1551, "PU ZA GRAD BEOGRAD")),
+                    [0x0F, 0x03]: file(s(1558, "0101990710020") + s(1559, "Петровић") + s(1560, "Петар") + s(1561, "Марко") + s(1562, "M")
+                                       + s(1563, "BEOGRAD") + s(1564, "SAVSKI VENAC") + s(1565, "SRBIJA") + s(1566, "01011990")),
+                    [0x0F, 0x04]: file(s(1569, "VRAČAR") + s(1570, "BEOGRAD") + s(1571, "KRUNSKA") + s(1572, "12") + s(1575, "3") + s(1578, "7") + s(1580, "15032021")),
+                    [0x0F, 0x06]: file([0, 0, 0, 0, 0xFF, 0xD8, 0xFF, 0xD9]),
+                ],
+                apps: [[0xF3, 0x81, 0x00, 0x00, 0x02, 0x53, 0x45, 0x52, 0x49, 0x44, 0x01]])
+            do {
+                let d = try await CardReader(io: id).read()
+                let f = Dictionary(d.groups.flatMap(\.fields).map { ($0.label, $0.value) }, uniquingKeysWith: { a, _ in a })
+                check(d.kind == .id, "id kind")
+                check(d.fullName == "Петар Петровић", "id name \(d.fullName)")
+                check(f["JMBG"] == "0101990710020", "id jmbg")
+                check(f["Datum rođenja"] == "01.01.1990.", "id birth date")
+                check(f["Prebivalište i adresa stana"] == "BEOGRAD, VRAČAR, KRUNSKA 12/3/7", "id address \(f["Prebivalište i adresa stana"] ?? "")")
+                check(f["Mesto rođenja, opština i država"] == "BEOGRAD, SAVSKI VENAC, SRBIJA", "id birth place")
+                check(d.photo == Data([0xFF, 0xD8, 0xFF, 0xD9]), "id photo")
+                check(d.expiry == "01.01.2030.", "id expiry")
+            } catch { check(false, "id read: \(error)") }
+
+            // Medical card (values invented)
+            let med = VirtualCard(atr: [0x3B, 0xF4, 0x13, 0x00, 0x00, 0x81, 0x31, 0xFE, 0x45, 0x52, 0x46, 0x5A, 0x4F, 0xED],
+                files: [
+                    [0x0D, 0x01]: file(u(1553, "Републички фонд за здравствено осигурање") + s(1555, "12345678901") + s(1557, "01012020") + s(1558, "01012030")),
+                    [0x0D, 0x02]: file(s(1569, "11122233344") + u(1570, "Перић") + u(1571, "Perić") + u(1572, "Петар") + s(1574, "02031980")),
+                    [0x0D, 0x03]: file(s(1586, "31122026")),
+                    [0x0D, 0x04]: file(u(1601, "Марко") + s(1603, "01") + s(1604, "0203980710011") + u(1605, "Кнеза Милоша") + u(1610, "5") + u(1608, "Београд")),
+                ],
+                apps: [[0xF3, 0x81, 0x00, 0x00, 0x02, 0x53, 0x45, 0x52, 0x56, 0x53, 0x5A, 0x4B, 0x01]])
+            do {
+                let d = try await CardReader(io: med).read()
+                let f = Dictionary(d.groups.flatMap(\.fields).map { ($0.label, $0.value) }, uniquingKeysWith: { a, _ in a })
+                check(d.kind == .medical, "med kind")
+                check(d.fullName == "Петар Перић", "med name \(d.fullName)")
+                check(f["LBO"] == "11122233344", "med lbo")
+                check(f["Pol"] == "Muško", "med gender")
+                check(f["Ulica i broj"] == "Кнеза Милоша 5", "med street")
+                check(f["Overena do (upisano na kartici)"] == "31.12.2026.", "med valid until")
+            } catch { check(false, "med read: \(error)") }
+
+            check(Script.cyrillic("Ime jednog roditelja") == "Име једног родитеља", "cyrillic \(Script.cyrillic("Ime jednog roditelja"))")
+            check(Script.cyrillic("JMBG") == "ЈМБГ" && Script.cyrillic("Nj") == "Њ", "acronym")
+            check(Script.cyrillic("Datum promene adrese") == "Датум промене адресе", "cyrillic 2")
+            check(CardReader.padPIN("1234") == [0x31, 0x32, 0x33, 0x34, 0, 0, 0, 0], "pin pad")
+            check(!CardReader.validPIN("12a4") && CardReader.validPIN("1234") && !CardReader.validPIN("123456789"), "pin validation")
+            check(CardReader.triesLeft([0x63, 0xC2]) == 2, "pin tries")
+            check(APDU.build(0x00, 0xB0, 0x01, 0x02, le: 256) == [0x00, 0xB0, 0x01, 0x02, 0x00], "apdu le 256")
+
+            print(failures == 0 ? "SELF-TEST OK" : "SELF-TEST FAILED (\(failures))")
+            exit(failures == 0 ? 0 : 1)
+        }
+        sem.wait()
+    }
+}

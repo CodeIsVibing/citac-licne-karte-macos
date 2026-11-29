@@ -1,0 +1,202 @@
+import Foundation
+
+struct Field: Hashable {
+    let label: String
+    let value: String
+}
+
+struct FieldGroup: Hashable {
+    let title: String
+    let fields: [Field]
+}
+
+enum DocumentKind: String {
+    case id = "Lična karta"
+    case foreignerID = "Lična karta za strance"
+    case residencePermit = "Dozvola za privremeni boravak i rad"
+    case medical = "Zdravstvena knjižica"
+}
+
+struct CardDocument: Identifiable, Hashable {
+    let id = UUID()
+    let kind: DocumentKind
+    let readAt = Date()
+    let givenName: String
+    let surname: String
+    let personalNumber: String
+    let photo: Data?
+    let expiry: String   // DD.MM.YYYY.
+    let groups: [FieldGroup]
+
+    var fullName: String { [givenName, surname].filter { !$0.isEmpty }.joined(separator: " ") }
+
+    /// Days until expiry, nil when the card has no usable date.
+    var daysLeft: Int? {
+        let f = DateFormatter()
+        f.dateFormat = "dd.MM.yyyy."
+        guard let d = f.date(from: expiry) else { return nil }
+        return Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: Date()), to: d).day
+    }
+
+    var fileName: String {
+        let base = [givenName, surname].joined(separator: " ").applyingTransform(.toLatin, reverse: false) ?? fullName
+        return (base.folding(options: .diacriticInsensitive, locale: nil)
+            .replacingOccurrences(of: " ", with: "-").lowercased()) + "-" + (kind == .medical ? "zdravstvena" : "licna-karta")
+    }
+}
+
+/// Joins non-empty parts with ", ".
+private func join(_ parts: String...) -> String { parts.filter { !$0.isEmpty }.joined(separator: ", ") }
+
+private func group(_ title: String, _ pairs: [(String, String)]) -> FieldGroup {
+    FieldGroup(title: title, fields: pairs.filter { !$0.1.isEmpty }.map { Field(label: $0.0, value: $0.1) })
+}
+
+// MARK: - ID card
+
+enum IDCard {
+    static func make(document d: [Int: [UInt8]], personal p: [Int: [UInt8]], residence r: [Int: [UInt8]], photo: Data?) -> CardDocument {
+        let s = TLV.string
+        let type = s(d, 1547)
+        let kind: DocumentKind = type == "IF" ? .foreignerID : type == "RP" ? .residencePermit : .id
+        let foreigner = kind != .id
+
+        var street = s(r, 1571)
+        if !(s(r, 1572) + s(r, 1573) + s(r, 1574)).isEmpty {
+            street += " " + s(r, 1572) + s(r, 1573)
+            if !s(r, 1575).isEmpty { street += "/" + s(r, 1575) }
+            if !s(r, 1578).isEmpty { street += "/" + s(r, 1578) }
+        }
+        let address = join(foreigner ? s(r, 1568) : "", s(r, 1570), s(r, 1569), street)
+        let purpose = s(p, 1683).isEmpty ? s(p, 1582) : s(p, 1683)
+        let expiry = formatCardDate(s(d, 1550))
+
+        return CardDocument(
+            kind: kind,
+            givenName: s(p, 1560), surname: s(p, 1559), personalNumber: s(p, 1558),
+            photo: photo, expiry: expiry,
+            groups: [
+                group(foreigner ? "Podaci o strancu" : "Podaci o građaninu", [
+                    ("Prezime", s(p, 1559)),
+                    ("Ime", s(p, 1560)),
+                    ("Ime jednog roditelja", foreigner ? "" : s(p, 1561)),
+                    ("Državljanstvo", foreigner ? s(p, 1583) : ""),
+                    ("Datum rođenja", formatCardDate(s(p, 1566))),
+                    ("Mesto rođenja, opština i država", kind == .foreignerID ? "" : join(s(p, 1563), s(p, 1564), s(p, 1565))),
+                    (s(r, 1581) == "prebivalište" ? "Prebivalište" : "Prebivalište i adresa stana", address),
+                    ("Datum promene adrese", formatCardDate(s(r, 1580))),
+                    (foreigner ? "Evidencijski broj stranca" : "JMBG", s(p, 1558)),
+                    ("Pol", s(p, 1562)),
+                    ("Osnov boravka", foreigner ? purpose : ""),
+                    ("Napomena", kind == .residencePermit ? s(p, 1684) : ""),
+                ]),
+                group("Podaci o dokumentu", [
+                    ("Naziv dokumenta", kind == .residencePermit ? s(d, 1682) : ""),
+                    ("Dokument izdaje", s(d, 1551)),
+                    ("Broj dokumenta", s(d, 1546)),
+                    ("Datum izdavanja", formatCardDate(s(d, 1549))),
+                    ("Važi do", expiry),
+                ]),
+            ])
+    }
+}
+
+// MARK: - Medical card
+
+enum MedicalCard {
+    static func make(document d: [Int: [UInt8]], fixed f: [Int: [UInt8]], variable v: [Int: [UInt8]], admin a: [Int: [UInt8]]) -> CardDocument {
+        let s = TLV.string, u = TLV.utf16
+        let gender = s(a, 1603) == "01" ? "Muško" : s(a, 1603) == "02" ? "Žensko" : ""
+        var street = u(a, 1605)
+        if !u(a, 1610).isEmpty { street += " " + u(a, 1610) }
+        if !u(a, 1611).isEmpty { street += ", ulaz " + u(a, 1611) }
+        if !u(a, 1612).isEmpty { street += ", stan " + u(a, 1612) }
+        let validUntil = TLV.bool(v, 1587) ? "Trajno" : formatCardDate(s(v, 1586))
+        let carrier = join(u(a, 1622), u(a, 1620))
+        let given = u(f, 1572).isEmpty ? u(f, 1573) : u(f, 1572)
+        let surname = u(f, 1570).isEmpty ? u(f, 1571) : u(f, 1570)
+        let taxID = s(a, 1632).isEmpty ? s(a, 1633) : s(a, 1632)
+
+        return CardDocument(
+            kind: .medical,
+            givenName: given, surname: surname, personalNumber: s(a, 1604),
+            photo: nil, expiry: formatCardDate(s(d, 1558)),
+            groups: [
+                group("Osiguranik", [
+                    ("Prezime", surname),
+                    ("Ime", given),
+                    ("Ime jednog roditelja", u(a, 1601)),
+                    ("Datum rođenja", formatCardDate(s(f, 1574))),
+                    ("Pol", gender),
+                    ("JMBG", s(a, 1604)),
+                    ("LBO", s(f, 1569)),
+                    ("Broj zdravstvene kartice", s(d, 1555)),
+                ]),
+                group("Adresa", [
+                    ("Ulica i broj", street),
+                    ("Mesto, opština i država", join(u(a, 1608), u(a, 1607), u(a, 1626))),
+                    ("Poštanski broj", s(a, 1606)),
+                ]),
+                group("Osiguranje", [
+                    ("Overena do (upisano na kartici)", validUntil),
+                    ("Osnov osiguranja", join(s(a, 1614), u(a, 1615))),
+                    ("Datum početka osiguranja", formatCardDate(s(a, 1624))),
+                    ("Nosilac osiguranja", carrier),
+                    ("Srodstvo sa nosiocem", u(a, 1616)),
+                    ("JMBG nosioca", s(a, 1618)),
+                    ("LBO nosioca", s(a, 1619)),
+                    ("Obveznik uplate doprinosa", u(a, 1630)),
+                    ("Sedište obveznika", u(a, 1631)),
+                    ("PIB / matični broj obveznika", taxID),
+                    ("Šifra delatnosti", s(a, 1634)),
+                ]),
+                group("Podaci o dokumentu", [
+                    ("Izdaje", u(d, 1553)),
+                    ("Filijala", u(a, 1628)),
+                    ("Ispostava", u(a, 1629)),
+                    ("Datum izdavanja", formatCardDate(s(d, 1557))),
+                    ("Kartica važi do", formatCardDate(s(d, 1558))),
+                ]),
+            ])
+    }
+}
+
+// MARK: - Cyrillic labels and CSV
+
+enum Script {
+    private static let digraphs = ["Lj": "Љ", "LJ": "Љ", "lj": "љ", "Nj": "Њ", "NJ": "Њ", "nj": "њ", "Dž": "Џ", "DŽ": "Џ", "dž": "џ"]
+    private static let letters: [Character: String] = [
+        "A": "А", "B": "Б", "V": "В", "G": "Г", "D": "Д", "Đ": "Ђ", "E": "Е", "Ž": "Ж", "Z": "З", "I": "И",
+        "J": "Ј", "K": "К", "L": "Л", "M": "М", "N": "Н", "O": "О", "P": "П", "R": "Р", "S": "С", "T": "Т",
+        "Ć": "Ћ", "U": "У", "F": "Ф", "H": "Х", "C": "Ц", "Č": "Ч", "Š": "Ш",
+        "a": "а", "b": "б", "v": "в", "g": "г", "d": "д", "đ": "ђ", "e": "е", "ž": "ж", "z": "з", "i": "и",
+        "j": "ј", "k": "к", "l": "л", "m": "м", "n": "н", "o": "о", "p": "п", "r": "р", "s": "с", "t": "т",
+        "ć": "ћ", "u": "у", "f": "ф", "h": "х", "c": "ц", "č": "ч", "š": "ш",
+    ]
+
+    /// Serbian Latin to Cyrillic. Used for printed labels only; card data is printed as stored.
+    static func cyrillic(_ s: String) -> String {
+        var w = s
+        for (k, v) in digraphs { w = w.replacingOccurrences(of: k, with: v) }
+        return String(w.flatMap { letters[$0] ?? String($0) })
+    }
+}
+
+enum CSV {
+    /// Excel in Serbian locale expects ";" and a UTF-8 BOM.
+    static func make(_ docs: [CardDocument]) -> Data {
+        var columns = ["Dokument", "Očitano"]
+        for d in docs { for g in d.groups { for f in g.fields where !columns.contains(f.label) { columns.append(f.label) } } }
+        let time = DateFormatter()
+        time.dateFormat = "dd.MM.yyyy. HH:mm"
+        func cell(_ s: String) -> String { "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
+        var lines = [columns.map(cell).joined(separator: ";")]
+        for d in docs {
+            var row = [d.kind.rawValue, time.string(from: d.readAt)]
+            let values = Dictionary(d.groups.flatMap(\.fields).map { ($0.label, $0.value) }, uniquingKeysWith: { a, _ in a })
+            row += columns.dropFirst(2).map { values[$0] ?? "" }
+            lines.append(row.map(cell).joined(separator: ";"))
+        }
+        return Data([0xEF, 0xBB, 0xBF]) + Data(lines.joined(separator: "\r\n").utf8)
+    }
+}

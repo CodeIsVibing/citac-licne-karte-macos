@@ -1,0 +1,46 @@
+# Roadmap
+
+Distribucija ostaje preko GitHub-a i Terminala, sa ad-hoc potpisom. Apple Developer članstvo se ne koristi.
+
+## Gotovo u v2.0.0
+
+- Mac aplikacija (SwiftUI, universal) sa automatskim čitanjem kartice i prikazom koraka.
+- Lična karta (Apollo, Gemalto, nove kartice, stranci, dozvola za boravak) i zdravstvena knjižica.
+- Štampa i PDF, ćirilica ili latinica.
+- Lista očitanih i izvoz u CSV za Excel.
+- Provera i podešavanje Firefox-a za eUpravu jednim klikom.
+- Promena PIN-a.
+- Provera nove verzije i ažuriranje jednim klikom.
+
+## Faza 3: prijava u Safari-ju, Chrome-u i Brave-u (CryptoTokenKit)
+
+Cilj: lična karta radi u svim pregledačima, bez Firefox-a, preko sistemskog drajvera za karticu (CryptoTokenKit ekstenzija u aplikaciji).
+
+**Provereno 29.11.2026:** ad-hoc potpisana ekstenzija tipa `com.apple.ctk-tokens` se registruje (`pluginkit`) i macOS je prikazuje pod „SmartCard Drivers“ (`system_profiler SPSmartCardsDataType`). Plaćen nalog nije potreban. Ekstenzija mora biti sandboxed, sa `com.apple.security.smartcard` pravom.
+
+Plan, po uzoru na srb-id-pkcs11 (`src/smart-card/Card.zig`):
+
+1. `TKSmartCardTokenDriver` prepoznaje karticu po ATR-u (Gemalto ATR-ovi iz `Card.swift`).
+2. Token čita sertifikate: izbor PKCS#15 aplikacije (`A0 00 00 00 63 50 4B 43 53 2D 31 35`), fajlovi `71 02` i `71 03`, zlib posle 6 bajtova zaglavlja.
+3. Za svaki sertifikat objaviti `TKTokenKeychainCertificate` i `TKTokenKeychainKey` (RSA, auth i sign).
+4. PIN: `TKTokenSession` traži PIN preko sistemskog dijaloga, VERIFY `00 20 00 80` sa PIN-om dopunjenim nulama na 8 bajtova.
+5. Potpis: MSE SET `00 22 41 B6` (`80 01 <alg> 84 02 <ključ>`), pa PSO `00 2A 9E <p2>` sa Le 256. Identifikatori ključeva se čitaju iz PKCS#15 indeksa, kao u srb-id-pkcs11.
+6. Test: TLS prijava na eid.gov.rs u Safari-ju sa pravom karticom.
+
+Za testiranje je potrebna lična karta u čitaču i PIN.
+
+## Sledeće funkcije
+
+- **Saobraćajna dozvola.** Ima čip (eUprava objavljuje svoju aplikaciju za njeno čitanje). Baš Čelik je već čita (`card/vehicle.go`, BER format), pa se može preneti isto kao lična karta.
+- **Overa zdravstvene knjižice sa RFZO-a.** Datum overe se ne upisuje na karticu. Baš Čelik ga preuzima sa `rfzo.rs/api_overa.php` uz ključ sa njihove stranice. Za sada aplikacija nudi link ka proveri na rfzo.rs.
+- **Elektronsko potpisivanje PDF-a** sertifikatom sa lične karte. Baš Čelik ima ovaj deo (`internal/gui/docSigner`). Pre ugradnje proveriti pravni status potpisa sa lične karte, jer država najavljuje kvalifikovani potpis u oblaku za građane.
+- **ePorezi.** Portal traži aplikaciju Smartbox. Baš Čelik ume da je emulira (`internal/smartbox`).
+- **Čitanje sertifikata** (ko je izdao, do kada važi) na ekranu lične karte.
+
+## Druge upotrebe čitača i kartice
+
+- Prijava na državne portale preko eID.gov.rs: eUprava, eFaktura (SEF), APR, CROSO, eZUP i drugi portali koji koriste prijavu kvalifikovanim sertifikatom.
+- Potvrda identiteta pri elektronskoj zameni vozačke dozvole na eUpravi.
+- Firme koje uzimaju podatke sa lične karte: rent-a-car, hoteli i smeštaj (prijava gostiju), auto škole, agencije za registraciju vozila, osiguranja, notari, banke. Lista očitanih i CSV izvoz su napravljeni za njih.
+- Apoteke, ordinacije i laboratorije: čitanje zdravstvene knjižice umesto prepisivanja LBO broja.
+- Isti čitač radi i sa karticama drugih izdavalaca sertifikata (Pošta, PKS, Halcom, E-Smart). Za njih je potreban softver tog izdavaoca. Podrška za njih je moguća kasnije, posle provere njihovih modula za macOS.

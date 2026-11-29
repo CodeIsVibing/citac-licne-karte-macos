@@ -1,0 +1,267 @@
+// Card protocol for Serbian eID and RFZO medical cards.
+// Ported from Bas Celik (github.com/ubavic/bas-celik, MIT, (c) Nikola Ubavic).
+import Foundation
+
+// MARK: - Transport
+
+protocol CardIO {
+    var atr: [UInt8] { get }
+    func transmit(_ apdu: [UInt8]) async throws -> [UInt8]
+}
+
+enum CardError: LocalizedError {
+    case unknownCard(String)
+    case io(String)
+    case pinInvalid
+    case pinWrong(triesLeft: Int)
+    case pinBlocked
+    case notSupported
+
+    var errorDescription: String? {
+        switch self {
+        case .unknownCard:
+            return "Ova kartica nije prepoznata. Aplikacija čita ličnu kartu i zdravstvenu knjižicu sa čipom."
+        case .io(let what):
+            return "Kartica nije pročitana do kraja (\(what)). Izvadite karticu i ubacite je ponovo."
+        case .pinInvalid:
+            return "PIN mora imati od 4 do 8 cifara."
+        case .pinWrong(let n):
+            return n == 1 ? "PIN nije tačan. Ostao je još 1 pokušaj pre zaključavanja kartice."
+                          : "PIN nije tačan. Ostalo je još \(n) pokušaja pre zaključavanja kartice."
+        case .pinBlocked:
+            return "PIN je zaključan posle previše pogrešnih pokušaja. Za otključavanje je potreban PUK ili odlazak u MUP."
+        case .notSupported:
+            return "Ova kartica ne podržava ovu radnju."
+        }
+    }
+}
+
+// MARK: - APDU and TLV
+
+enum APDU {
+    /// Short APDU (ISO 7816-4). Data up to 255 bytes, Le up to 256 (0 = absent).
+    static func build(_ cla: UInt8, _ ins: UInt8, _ p1: UInt8, _ p2: UInt8,
+                      data: [UInt8] = [], le: Int = 0) -> [UInt8] {
+        var a = [cla, ins, p1, p2]
+        if !data.isEmpty { a.append(UInt8(data.count)); a += data }
+        if le > 0 { a.append(le == 256 ? 0 : UInt8(le)) }
+        return a
+    }
+
+    static func ok(_ rsp: [UInt8]) -> Bool { rsp.suffix(2) == [0x90, 0x00] }
+}
+
+enum TLV {
+    /// Simple TLV: 2-byte little-endian tag, 2-byte little-endian length, value.
+    static func parse(_ d: [UInt8]) throws -> [Int: [UInt8]] {
+        var m: [Int: [UInt8]] = [:]
+        var i = 0
+        while i < d.count {
+            guard i + 4 <= d.count else { throw CardError.io("TLV zaglavlje") }
+            let tag = Int(d[i]) | Int(d[i + 1]) << 8
+            let len = Int(d[i + 2]) | Int(d[i + 3]) << 8
+            i += 4
+            guard i + len <= d.count else { throw CardError.io("TLV dužina") }
+            m[tag] = Array(d[i..<i + len])
+            i += len
+        }
+        return m
+    }
+
+    static func string(_ m: [Int: [UInt8]], _ tag: Int) -> String {
+        guard let v = m[tag] else { return "" }
+        return String(decoding: v, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Medical cards store text as UTF-16LE, usually with a BOM.
+    static func utf16(_ m: [Int: [UInt8]], _ tag: Int) -> String {
+        guard var v = m[tag], !v.isEmpty else { return "" }
+        if v.starts(with: [0xFF, 0xFE]) { v.removeFirst(2) }
+        return (String(data: Data(v), encoding: .utf16LittleEndian) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\0")))
+    }
+
+    static func bool(_ m: [Int: [UInt8]], _ tag: Int) -> Bool { m[tag] == [0x31] }
+}
+
+/// DDMMYYYY to DD.MM.YYYY.
+func formatCardDate(_ s: String) -> String {
+    let c = Array(s)
+    guard c.count == 8 else { return s }
+    if c[4] == "0" { return "Nije dostupan" }
+    return "\(String(c[0...1])).\(String(c[2...3])).\(String(c[4...7]))."
+}
+
+// MARK: - Reader
+
+enum ReadStep: Int, CaseIterable {
+    case detect, document, personal, address, photo
+    var title: String {
+        switch self {
+        case .detect: return "Prepoznavanje kartice"
+        case .document: return "Podaci o dokumentu"
+        case .personal: return "Lični podaci"
+        case .address: return "Adresa"
+        case .photo: return "Fotografija"
+        }
+    }
+}
+
+struct CardReader {
+    let io: CardIO
+    var progress: (ReadStep) -> Void = { _ in }
+
+    // ATRs from Bas Celik card/atr.go and card/*.go
+    static let apolloATR: [UInt8] = [0x3B, 0xB9, 0x18, 0x00, 0x81, 0x31, 0xFE, 0x9E, 0x80, 0x73, 0xFF, 0x61, 0x40, 0x83, 0x00, 0x00, 0x00, 0xDF]
+    static let medicalOnlyATRs: [[UInt8]] = [
+        [0x3B, 0xF4, 0x13, 0x00, 0x00, 0x81, 0x31, 0xFE, 0x45, 0x52, 0x46, 0x5A, 0x4F, 0xED],
+        [0x3B, 0x9E, 0x97, 0x80, 0x31, 0xFE, 0x45, 0x53, 0x43, 0x45, 0x20, 0x38, 0x2E, 0x30, 0x2D, 0x43, 0x31, 0x56, 0x30, 0x0D, 0x0A, 0x6E],
+    ]
+
+    func read() async throws -> CardDocument {
+        progress(.detect)
+        if io.atr == Self.apolloATR {
+            return try await readID(header: 6)
+        }
+        if !Self.medicalOnlyATRs.contains(io.atr), (try? await initGemalto()) == true {
+            return try await readID(header: 4)
+        }
+        if (try? await initMedical()) == true {
+            return try await readMedical()
+        }
+        throw CardError.unknownCard(io.atr.map { String(format: "%02X", $0) }.joined())
+    }
+
+    // MARK: ID card (Apollo and Gemalto)
+
+    private func initGemalto() async throws -> Bool {
+        // SERID, SERIF (foreigner), SERRP (residence permit)
+        for app: [UInt8] in [[0x49, 0x44], [0x49, 0x46], [0x52, 0x50]] {
+            let aid: [UInt8] = [0xF3, 0x81, 0x00, 0x00, 0x02, 0x53, 0x45, 0x52] + app + [0x01]
+            if APDU.ok(try await io.transmit(APDU.build(0x00, 0xA4, 0x04, 0x00, data: aid))) { return true }
+        }
+        return false
+    }
+
+    private func readBinary(_ offset: Int, _ length: Int) async throws -> [UInt8] {
+        let rsp = try await io.transmit(APDU.build(0x00, 0xB0, UInt8(offset >> 8 & 0xFF), UInt8(offset & 0xFF), le: min(length, 0xFF)))
+        guard rsp.count >= 2 else { throw CardError.io("čitanje") }
+        return Array(rsp.dropLast(2))
+    }
+
+    /// Reads an ID file. Apollo has a 6-byte header (length at 4), Gemalto 4 bytes (length at 2).
+    private func readIDFile(_ name: [UInt8], header: Int) async throws -> [UInt8] {
+        let sel = try await io.transmit(APDU.build(0x00, 0xA4, 0x08, 0x00, data: name, le: 4))
+        guard APDU.ok(sel) else { throw CardError.io("izbor fajla") }
+        let h = try await readBinary(0, header)
+        guard h.count >= header else { throw CardError.io("zaglavlje fajla") }
+        return try await readBody(offset: header, length: Int(h[header - 2]) | Int(h[header - 1]) << 8, chunk: 0xFF)
+    }
+
+    private func readBody(offset: Int, length: Int, chunk: Int) async throws -> [UInt8] {
+        var out: [UInt8] = [], off = offset, left = length
+        while left > 0 {
+            let d = try await readBinary(off, min(left, chunk))
+            if d.isEmpty { break }
+            out += d; off += d.count; left -= d.count
+        }
+        return out
+    }
+
+    private func readID(header: Int) async throws -> CardDocument {
+        progress(.document)
+        let doc = try TLV.parse(try await readIDFile([0x0F, 0x02], header: header))
+        progress(.personal)
+        let per = try TLV.parse(try await readIDFile([0x0F, 0x03], header: header))
+        progress(.address)
+        let res = try TLV.parse(try await readIDFile([0x0F, 0x04], header: header))
+        progress(.photo)
+        let photo = try await readIDFile([0x0F, 0x06], header: header)
+        return IDCard.make(document: doc, personal: per, residence: res,
+                           photo: photo.count > 4 ? Data(photo.dropFirst(4)) : nil)
+    }
+
+    // MARK: Medical card (RFZO)
+
+    /// Some RFZO cards answer SELECT with 61xx; finish it with GET RESPONSE.
+    private func selectMedical(_ p1: UInt8, _ name: [UInt8]) async throws {
+        var cmd = APDU.build(0x00, 0xA4, p1, 0x00, data: name)
+        for _ in 0..<16 {
+            let rsp = try await io.transmit(cmd)
+            guard rsp.count >= 2 else { throw CardError.io("izbor fajla") }
+            let sw = rsp.suffix(2)
+            if sw.first != 0x61 {
+                guard APDU.ok(rsp) else { throw CardError.io("izbor fajla") }
+                return
+            }
+            cmd = [0x00, 0xC0, 0x00, 0x00, sw.last!]
+        }
+        throw CardError.io("izbor fajla")
+    }
+
+    private func initMedical() async throws -> Bool {
+        try await selectMedical(0x04, [0xF3, 0x81, 0x00, 0x00, 0x02, 0x53, 0x45, 0x52, 0x56, 0x53, 0x5A, 0x4B, 0x01])
+        let f = try TLV.parse(try await readMedicalFile([0x0D, 0x01]))
+        return TLV.utf16(f, 1553) == "Републички фонд за здравствено осигурање"
+    }
+
+    private func readMedicalFile(_ name: [UInt8]) async throws -> [UInt8] {
+        try await selectMedical(0x00, name)
+        let h = try await readBinary(0, 4)
+        guard h.count >= 4 else { throw CardError.io("zaglavlje fajla") }
+        // Some readers return nothing for larger RFZO reads, so read 32 bytes at a time.
+        return try await readBody(offset: 4, length: Int(h[2]) | Int(h[3]) << 8, chunk: 32)
+    }
+
+    private func readMedical() async throws -> CardDocument {
+        progress(.document)
+        let doc = try TLV.parse(try await readMedicalFile([0x0D, 0x01]))
+        progress(.personal)
+        let fixed = try TLV.parse(try await readMedicalFile([0x0D, 0x02]))
+        let variable = try TLV.parse(try await readMedicalFile([0x0D, 0x03]))
+        progress(.address)
+        let admin = try TLV.parse(try await readMedicalFile([0x0D, 0x04]))
+        return MedicalCard.make(document: doc, fixed: fixed, variable: variable, admin: admin)
+    }
+
+    // MARK: PIN (Gemalto ID cards only)
+
+    private func selectCrypto() async throws {
+        let aid: [UInt8] = [0xA0, 0x00, 0x00, 0x00, 0x63, 0x50, 0x4B, 0x43, 0x53, 0x2D, 0x31, 0x35]
+        guard try await initGemalto(),
+              APDU.ok(try await io.transmit(APDU.build(0x00, 0xA4, 0x04, 0x00, data: aid))) else {
+            throw CardError.notSupported
+        }
+    }
+
+    static func triesLeft(_ rsp: [UInt8]) -> Int? {
+        switch Array(rsp.suffix(2)) {
+        case [0x63, 0xC0], [0x69, 0x83]: return 0
+        case [0x63, 0xC1]: return 1
+        case [0x63, 0xC2]: return 2
+        case [0x63, 0xC3]: return 3
+        default: return nil
+        }
+    }
+
+    static func validPIN(_ p: String) -> Bool { (4...8).contains(p.count) && p.allSatisfy { $0.isASCII && $0.isNumber } }
+    static func padPIN(_ p: String) -> [UInt8] { Array((Array(p.utf8) + [UInt8](repeating: 0, count: 8)).prefix(8)) }
+
+    /// VERIFY without data only reports the counter, it never uses up a try.
+    func pinTriesLeft() async throws -> Int? {
+        try await selectCrypto()
+        return Self.triesLeft(try await io.transmit(APDU.build(0x00, 0x20, 0x00, 0x80)))
+    }
+
+    func changePIN(old: String, new: String) async throws {
+        guard Self.validPIN(old), Self.validPIN(new) else { throw CardError.pinInvalid }
+        try await selectCrypto()
+        let v = try await io.transmit(APDU.build(0x00, 0x20, 0x00, 0x80, data: Self.padPIN(old)))
+        guard APDU.ok(v) else {
+            let n = Self.triesLeft(v) ?? -1
+            throw n == 0 ? CardError.pinBlocked : CardError.pinWrong(triesLeft: max(n, 0))
+        }
+        let c = try await io.transmit(APDU.build(0x00, 0x24, 0x00, 0x80, data: Self.padPIN(old) + Self.padPIN(new)))
+        guard APDU.ok(c) else { throw CardError.io("promena PIN-a") }
+    }
+}

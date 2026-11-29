@@ -1,0 +1,152 @@
+import CryptoTokenKit
+import SwiftUI
+
+/// TKSmartCard as CardIO. Session is opened by the caller.
+struct SmartCardIO: CardIO {
+    let card: TKSmartCard
+    let atr: [UInt8]
+    func transmit(_ apdu: [UInt8]) async throws -> [UInt8] {
+        do { return [UInt8](try await card.transmit(Data(apdu))) } catch { throw CardError.io("veza sa čitačem") }
+    }
+}
+
+enum ReaderState: Equatable {
+    case noReader
+    case waitingForCard
+    case unreadableCard
+    case reading(ReadStep)
+    case read
+    case failed(String)
+}
+
+/// Watches readers and cards, reads a card as soon as it is inserted.
+@MainActor
+final class CardMonitor: ObservableObject {
+    @Published var state: ReaderState = .noReader
+    @Published var readerName = ""
+    @Published var history: [CardDocument] = []
+    @Published var current: CardDocument?
+    @Published var route: Route? = .live
+
+    private let manager = TKSmartCardSlotManager.default
+    private var namesObs: NSKeyValueObservation?
+    private var stateObs: NSKeyValueObservation?
+    private var slot: TKSmartCardSlot?
+
+    init(demo: Bool = false) {
+        if demo { loadDemo(); return }
+        namesObs = manager?.observe(\.slotNames, options: [.initial, .new]) { [weak self] _, _ in
+            Task { @MainActor in self?.pickReader() }
+        }
+    }
+
+    private func pickReader() {
+        guard let name = manager?.slotNames.first else {
+            slot = nil; stateObs = nil; readerName = ""
+            state = .noReader
+            return
+        }
+        guard name != readerName || slot == nil else { return }
+        readerName = name
+        manager?.getSlot(withName: name) { [weak self] s in
+            Task { @MainActor in self?.attach(s) }
+        }
+    }
+
+    private func attach(_ s: TKSmartCardSlot?) {
+        slot = s
+        stateObs = s?.observe(\.state, options: [.initial, .new]) { [weak self] slot, _ in
+            let st = slot.state
+            Task { @MainActor in self?.slotChanged(st) }
+        }
+    }
+
+    private func slotChanged(_ st: TKSmartCardSlot.State) {
+        switch st {
+        case .missing: state = .noReader
+        case .empty: state = .waitingForCard
+        case .probing: state = .reading(.detect)
+        case .muteCard: state = .unreadableCard
+        case .validCard: readNow()
+        @unknown default: break
+        }
+    }
+
+    func readNow() {
+        guard let slot, let card = slot.makeSmartCard() else { return }
+        state = .reading(.detect)
+        let atr = [UInt8](slot.atr?.bytes ?? Data())
+        Task {
+            do {
+                let doc = try await withSession(card) { io in
+                    var reader = CardReader(io: SmartCardIO(card: card, atr: atr))
+                    reader.progress = { step in Task { @MainActor in self.state = .reading(step) } }
+                    return try await reader.read()
+                }
+                current = doc
+                history.insert(doc, at: 0)
+                if case .doc = route { route = .live }
+                state = .read
+            } catch {
+                state = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    /// Runs `body` inside an exclusive card session.
+    func withCard<T>(_ body: (CardReader) async throws -> T) async throws -> T {
+        guard let slot, let card = slot.makeSmartCard() else {
+            throw CardError.io("kartica nije u čitaču")
+        }
+        let io = SmartCardIO(card: card, atr: [UInt8](slot.atr?.bytes ?? Data()))
+        return try await withSession(card) { _ in try await body(CardReader(io: io)) }
+    }
+
+    private func withSession<T>(_ card: TKSmartCard, _ body: (TKSmartCard) async throws -> T) async throws -> T {
+        do {
+            guard try await card.beginSession() else { throw CardError.io("čitač je zauzet") }
+        } catch let e as CardError { throw e } catch {
+            throw CardError.io("čitač je zauzet, zatvorite Firefox i pokušajte ponovo")
+        }
+        defer { card.endSession() }
+        return try await body(card)
+    }
+
+    func remove(_ doc: CardDocument) {
+        history.removeAll { $0.id == doc.id }
+        if current?.id == doc.id { current = nil }
+    }
+
+    // MARK: Demo data for screenshots (--demo). All values are invented.
+
+    private func loadDemo() {
+        readerName = "Demo čitač"
+        let id = CardDocument(kind: .id, givenName: "Петар", surname: "Петровић", personalNumber: "0101990710020",
+                              photo: nil, expiry: "01.01.2030.", groups: [
+            FieldGroup(title: "Podaci o građaninu", fields: [
+                Field(label: "Prezime", value: "Петровић"), Field(label: "Ime", value: "Петар"),
+                Field(label: "Ime jednog roditelja", value: "Марко"), Field(label: "Datum rođenja", value: "01.01.1990."),
+                Field(label: "Mesto rođenja, opština i država", value: "BEOGRAD, SAVSKI VENAC, SRBIJA"),
+                Field(label: "Prebivalište i adresa stana", value: "BEOGRAD, VRAČAR, KRUNSKA 12/3/7"),
+                Field(label: "Datum promene adrese", value: "15.03.2021."), Field(label: "JMBG", value: "0101990710020"),
+                Field(label: "Pol", value: "M"),
+            ]),
+            FieldGroup(title: "Podaci o dokumentu", fields: [
+                Field(label: "Dokument izdaje", value: "PU ZA GRAD BEOGRAD"), Field(label: "Broj dokumenta", value: "012345678"),
+                Field(label: "Datum izdavanja", value: "01.01.2020."), Field(label: "Važi do", value: "01.01.2030."),
+            ]),
+        ])
+        let med = CardDocument(kind: .medical, givenName: "Јелена", surname: "Јовановић", personalNumber: "1505985715123",
+                               photo: nil, expiry: "31.12.2027.", groups: [
+            FieldGroup(title: "Osiguranik", fields: [
+                Field(label: "Prezime", value: "Јовановић"), Field(label: "Ime", value: "Јелена"),
+                Field(label: "Datum rođenja", value: "15.05.1985."), Field(label: "JMBG", value: "1505985715123"),
+                Field(label: "LBO", value: "12345678901"),
+            ]),
+            FieldGroup(title: "Osiguranje", fields: [Field(label: "Overena do (upisano na kartici)", value: "30.06.2026.")]),
+        ])
+        history = [id, med]
+        current = id
+        state = .read
+    }
+}

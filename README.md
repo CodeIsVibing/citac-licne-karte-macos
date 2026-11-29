@@ -1,58 +1,79 @@
-# Lična karta na Mac-u
+# Čitač lične karte za Mac
 
-Podešavanje srpske lične karte sa čipom za prijavu na eUpravu, eFakturu (SEF) i druge državne portale na macOS-u. Jedna komanda u Terminalu, bez ručnog podešavanja.
+Aplikacija za macOS koja čita srpsku ličnu kartu i zdravstvenu knjižicu sa čipom, prikazuje podatke i fotografiju, štampa ih i čuva kao PDF. Usput podešava Firefox za prijavu ličnom kartom na eUpravu i eFakturu (SEF).
+
+Podaci ostaju na vašem Mac-u. Aplikacija ih nigde ne šalje.
 
 ## Instalacija
 
-1. Priključi čitač kartica i ubaci ličnu kartu.
-2. Otvori **Terminal** i nalepi:
+1. Priključite čitač kartica na Mac.
+2. Otvorite **Terminal** (Cmd + razmak, ukucajte „Terminal“, Enter) i nalepite:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/CodeIsVibing/citac-licne-karte-macos/main/install.sh | bash
 ```
 
-3. Unesi lozinku Mac-a kada je skripta zatraži.
-4. Zatvori Firefox potpuno (Cmd + Q) i otvori ga ponovo.
+3. Unesite lozinku Mac-a kada je Terminal zatraži. Dok kucate, slova se ne vide. To je normalno.
+4. Aplikacija **Čitač lične karte** se sama otvara. Posle je nalazite u folderu Applications i u Launchpad-u.
 
-Prijava: otvori https://efaktura.mfin.gov.rs/login u Firefox-u, izaberi prijavu kvalifikovanim elektronskim sertifikatom, izaberi sertifikat za autentifikaciju i unesi PIN lične karte.
+Potreban je macOS 14 (Sonoma) ili noviji, na Apple Silicon ili Intel Mac-u.
 
-## Šta skripta radi
+## Šta aplikacija radi
 
-1. Instalira Firefox sa mozilla.org, ako već nije instaliran, i proverava Mozilla potpis.
-2. Preuzima open-source modul [srb-id-pkcs11](https://github.com/ubavic/srb-id-pkcs11) (verzija v0.6.0) za tvoj procesor (Apple Silicon ili Intel) i proverava njegov SHA-256 otisak. Ako se otisak ne poklapa, ništa se ne instalira.
-3. Postavlja modul u `/Library/Application Support/srb-id-pkcs11/`.
-4. Upisuje Firefox sistemsku politiku (`/Library/Preferences/org.mozilla.firefox`) koja modul dodaje pod imenom "Licna karta" u svaki Firefox profil. Postojeće Firefox politike ostaju sačuvane.
+- **Čita karticu čim je ubacite.** Na ekranu se vidi svaki korak: prepoznavanje kartice, podaci o dokumentu, lični podaci, adresa, fotografija.
+- **Lična karta:** sve vrste od 2008. do danas, uključujući ličnu kartu za strance i dozvolu za boravak.
+- **Zdravstvena knjižica (RFZO):** podaci o osiguraniku, adresa, osnov osiguranja i nosilac osiguranja.
+- **Štampa i PDF** u rasporedu kao zvanični izveštaj, sa nazivima polja na ćirilici ili latinici.
+- **Kopiranje jednim klikom:** klik na JMBG, adresu ili bilo koji podatak ga kopira.
+- **Lista očitanih dokumenata** sa izvozom u Excel (CSV). Lista postoji samo dok je aplikacija otvorena.
+- **Upozorenje za istek:** narandžasto kada dokument ističe za manje od 60 dana, crveno kada je istekao.
+- **Prijava na eUpravu i eFakturu:** provera da li je Firefox podešen i podešavanje jednim klikom.
+- **Promena PIN-a** lične karte, uz prikaz broja preostalih pokušaja.
+- **Ažuriranje:** aplikacija javlja kada izađe nova verzija i instalira je jednim klikom.
 
-## Zašto Firefox
+## Prijava na eUpravu i eFakturu
 
-MUP ne izdaje softver za lične karte za macOS. Brave, Chrome i Safari na macOS-u uzimaju sertifikate samo od sistema, a sistem ne ume da pročita sertifikate sa srpske lične karte. Firefox može direktno da učita modul za karticu.
+MUP ne izdaje softver za lične karte za macOS. Brave, Chrome i Safari na macOS-u uzimaju sertifikate samo od sistema, a sistem ne ume da pročita srpsku ličnu kartu. Firefox može direktno da učita modul za karticu, pa se za prijavu koristi Firefox.
 
-## Provera
+Instalacija sve podešava. U aplikaciji, u delu **Prijava na eUpravu**, vidite stanje i dugmad koja otvaraju portale u Firefox-u.
 
-U Firefox-u otvori `chrome://pippki/content/device_manager.xhtml`. U levoj listi treba da piše "Licna karta", a ispod nje čitač i token "NetSeT's CardEdge Token".
+## Zašto Terminal
+
+Aplikacija se distribuira preko GitHub-a, bez Apple Developer naloga. Komanda u Terminalu proverava SHA-256 otisak preuzete aplikacije, instalira je i podešava Firefox. Ako se otisak ne poklapa, ništa se ne instalira.
 
 ## Uklanjanje
 
-1. U Terminalu ukloni politiku i modul:
-
 ```bash
+sudo rm -rf "/Applications/Čitač lične karte.app"
 sudo defaults delete /Library/Preferences/org.mozilla.firefox SecurityDevices
 sudo rm -r "/Library/Application Support/srb-id-pkcs11"
 ```
 
-2. U Firefox-u otvori `chrome://pippki/content/device_manager.xhtml`, izaberi "Licna karta" i klikni **Unload**.
+## Bezbednost i licence
 
-## Napomena o bezbednosti
+- Protokol za čitanje kartica preuzet je iz projekta [Baš Čelik](https://github.com/ubavic/bas-celik) (© Nikola Ubavić, MIT licenca) i prepisan u Swift.
+- Modul za prijavu u Firefox-u je [srb-id-pkcs11](https://github.com/ubavic/srb-id-pkcs11) (Nikola Ubavić, javno dobro). Aplikacija nosi tačno određenu verziju (v0.6.0), proverenu po SHA-256 otisku.
+- Ovo nije zvanični softver MUP-a ni RFZO-a. Izveštaj koji aplikacija štampa nije zvanična isprava.
 
-Modul srb-id-pkcs11 nije zvaničan softver MUP-a. To je open-source projekat koji je napisao Nikola Ubavić i koji se distribuira bez garancije. Modul ima pristup kartici i PIN-u. Ova skripta preuzima tačno određenu verziju modula sa GitHub stranice projekta i odbija svaki fajl čiji se otisak razlikuje od proverenog.
+Pun tekst licenci je u [LICENSE-THIRD-PARTY.txt](LICENSE-THIRD-PARTY.txt).
 
 ## Testirano
 
-Na macOS 26 (Apple Silicon), sa sledećim kombinacijama:
+macOS 26, Apple Silicon:
 
-| Čitač | Lična karta |
+| Čitač | Kartica |
 |---|---|
-| Hama | nova kartica (ATR "SCE 8.0-C2V0") |
-| Realtek "Generic Smart Card Reader Interface" (USB `0bda:0165`) | Gemalto kartica, izdavana od 2014. |
+| Hama | lična karta, ATR "SCE 8.0-C2V0" |
+| Realtek "Generic Smart Card Reader Interface" (USB `0bda:0165`) | lična karta Gemalto, izdavana od 2014. |
 
 Čitači ne traže poseban drajver. macOS ih prepoznaje preko ugrađenog CCID drajvera.
+
+## Za programere
+
+```bash
+swift build && .build/debug/CitacLicneKarte --self-test   # provera čitanja na virtuelnoj kartici
+.build/debug/CitacLicneKarte --demo                       # izmišljeni podaci, za snimke ekrana
+./build.sh 2.0.0                                          # universal .app i zip za GitHub release
+```
+
+Posle `build.sh` upišite novi SHA-256 i verziju u `install.sh`, pa napravite GitHub release sa zip fajlom.

@@ -1,5 +1,19 @@
 # Changelog
 
+## v2.0.0 (2026-11-29)
+
+- Nova Mac aplikacija **Čitač lične karte** (Apple Silicon i Intel, macOS 14+), instalira se istom komandom iz Terminala.
+- Čita ličnu kartu (sve vrste od 2008, uključujući kartu za strance i dozvolu za boravak) i zdravstvenu knjižicu čim se kartica ubaci. Svaki korak čitanja se vidi na ekranu.
+- Štampa i PDF u rasporedu zvaničnog izveštaja, nazivi polja na ćirilici ili latinici.
+- Kopiranje podataka jednim klikom, lista očitanih dokumenata i izvoz u Excel (CSV).
+- Upozorenje kada dokument uskoro ističe ili je istekao.
+- Provera i podešavanje Firefox-a za eUpravu i eFakturu jednim klikom, uz dugmad za portale.
+- Promena PIN-a lične karte sa prikazom preostalih pokušaja.
+- Provera nove verzije i ažuriranje iz aplikacije.
+- `install.sh` preuzima aplikaciju iz GitHub release-a, proverava SHA-256 otisak i potpis, pa podešava Firefox. Modul srb-id-pkcs11 v0.6.0 je sada deo aplikacije.
+- Protokol kartica preuzet iz projekta Baš Čelik (MIT), licence u `LICENSE-THIRD-PARTY.txt`.
+- Dodat `ROADMAP.md` sa planom za prijavu u Safari-ju, Chrome-u i Brave-u.
+
 ## v1.0.2 (2026-11-29)
 
 - Repozitorijum preimenovan iz `licna-karta-mac` u `citac-licne-karte-macos`.
