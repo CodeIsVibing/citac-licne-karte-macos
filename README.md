@@ -8,7 +8,7 @@ Podešavanje srpske lične karte sa čipom za prijavu na eUpravu, eFakturu (SEF)
 2. Otvori **Terminal** i nalepi:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/CodeIsVibing/licna-karta-mac/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/CodeIsVibing/citac-licne-karte-macos/main/install.sh | bash
 ```
 
 3. Unesi lozinku Mac-a kada je skripta zatraži.

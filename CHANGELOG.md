@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.0.2 (2026-11-29)
+
+- Repozitorijum preimenovan iz `licna-karta-mac` u `citac-licne-karte-macos`.
+- README: komanda za instalaciju koristi novu adresu. Stara adresa i dalje radi preko GitHub preusmerenja.
+- Skripta nije menjana.
+
 ## v1.0.1 (2026-11-23)
 
 - README: dodat spisak testiranih čitača i kartica.
