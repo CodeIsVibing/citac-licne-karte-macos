@@ -10,7 +10,8 @@ enum Route: Hashable {
 struct RootView: View {
     @EnvironmentObject var monitor: CardMonitor
     @EnvironmentObject var updater: Updater
-    @State private var firefox = FirefoxStatus.check()
+    // Filled off the main thread: the check reads files and runs pluginkit.
+    @State private var firefox = FirefoxStatus()
     @State private var columns = NavigationSplitViewVisibility.all
     @State private var query = ""
 
@@ -65,6 +66,7 @@ struct RootView: View {
             .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
         }
         .task {
+            firefox = await FirefoxStatus.checkInBackground()
             if CommandLine.arguments.contains("--show-login") { monitor.route = .firefox }  // screenshots
             if CommandLine.arguments.contains("--show-signature") { monitor.route = .signature }
             await updater.checkIfStale()
@@ -74,8 +76,10 @@ struct RootView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            firefox = FirefoxStatus.check()
-            Task { await updater.checkIfStale() }
+            Task {
+                firefox = await FirefoxStatus.checkInBackground()
+                await updater.checkIfStale()
+            }
         }
     }
 }
@@ -490,11 +494,14 @@ struct FirefoxView: View {
                         Toggle(isOn: Binding(get: { !autoSelectOff }, set: { on in
                             autoSelectOff = !on
                             autoSelectNote = nil
-                            if on {
-                                do { try CertificateAutoSelect.enable() }
-                                catch { autoSelectNote = "Uključeno. Primeniće se čim ubacite ličnu kartu." }
-                            } else {
-                                CertificateAutoSelect.disable()
+                            Task {
+                                if on {
+                                    if !(await CertificateAutoSelect.enableInBackground()) {
+                                        autoSelectNote = "Uključeno. Primeniće se čim ubacite ličnu kartu."
+                                    }
+                                } else {
+                                    await Task.detached { CertificateAutoSelect.disable() }.value
+                                }
                             }
                         })) {
                             Text("Bez prozora za izbor sertifikata").frame(maxWidth: .infinity, alignment: .leading)
@@ -582,7 +589,7 @@ struct FirefoxView: View {
         message = nil
         let r = await FirefoxSetup.run()
         working = false
-        status = FirefoxStatus.check()
+        status = await FirefoxStatus.checkInBackground()
         switch r {
         case .success:
             message = status.ready ? ("Firefox je spreman. Ako je bio otvoren, zatvorite ga (Cmd + Q) i otvorite ponovo.", true)

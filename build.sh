@@ -49,6 +49,17 @@ done
 lipo -create .build/CitacToken-arm64 .build/CitacToken-x86_64 -output "$APPEX/Contents/MacOS/CitacToken"
 sed "s/__VERSION__/$VERSION/g" Extension/Info.plist > "$APPEX/Contents/Info.plist"
 
+# Card watcher: opens the app when a card is inserted (LaunchAgent, see CardWatcherAgent)
+HELPER="$APP/Contents/Helpers/citac-licne-karte-macos-card-watcher"
+mkdir -p "$APP/Contents/Helpers"
+for arch in arm64 x86_64; do
+  swiftc -O -target $arch-apple-macos14 -framework CryptoTokenKit -framework AppKit \
+    Helper/CardWatcher.swift -o ".build/card-watcher-$arch"
+done
+lipo -create .build/card-watcher-arm64 .build/card-watcher-x86_64 -output "$HELPER"
+codesign --force --sign - --identifier rs.citac-licne-karte-macos.card-watcher \
+  --entitlements packaging/entitlements.plist "$HELPER"
+
 # Sign inside out: the extension keeps its own sandbox entitlements
 codesign --force --sign - --entitlements Extension/entitlements.plist "$APPEX"
 codesign --force --sign - --entitlements packaging/entitlements.plist "$APP"

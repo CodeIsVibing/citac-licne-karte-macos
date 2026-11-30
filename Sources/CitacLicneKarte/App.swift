@@ -6,6 +6,7 @@ struct CitacApp: App {
     @StateObject private var monitor = CardMonitor(demo: CommandLine.arguments.contains("--demo"))
     @StateObject private var updater = Updater()
     @AppStorage("keepHistory") private var keepHistory = true
+    @AppStorage("openOnCardInsert") private var openOnCardInsert = true
 
     init() {
         if CommandLine.arguments.contains("--self-test") { SelfTest.run() }
@@ -18,6 +19,7 @@ struct CitacApp: App {
         }
         NSApplication.shared.setActivationPolicy(.regular)
         TokenDriverRegistration.register()
+        if !CommandLine.arguments.contains("--demo") { CardWatcherAgent.apply() }
     }
 
     var body: some Scene {
@@ -40,6 +42,8 @@ struct CitacApp: App {
                 }
                 .keyboardShortcut("e")
                 .disabled(monitor.history.isEmpty)
+                Toggle("Otvori aplikaciju kada se ubaci kartica", isOn: $openOnCardInsert)
+                    .onChange(of: openOnCardInsert) { _, _ in CardWatcherAgent.apply() }
                 Toggle("Čuvaj listu očitanih do kraja dana", isOn: $keepHistory)
                     .onChange(of: keepHistory) { _, _ in HistoryStore.save(monitor.history) }
                 Button("Obriši listu očitanih") { monitor.history.removeAll(); monitor.current = nil; monitor.route = .live }

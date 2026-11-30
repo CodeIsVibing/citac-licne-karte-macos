@@ -20,6 +20,7 @@ Potreban je macOS 14 (Sonoma) ili noviji, na Apple Silicon ili Intel Mac-u.
 
 ## Šta aplikacija radi
 
+- **Otvara se sama kada ubacite karticu** (može da se isključi u meniju File).
 - **Čita karticu čim je ubacite.** Na ekranu se vidi svaki korak: prepoznavanje kartice, podaci o dokumentu, lični podaci, adresa, fotografija.
 - **Lična karta:** sve vrste od 2008. do danas, uključujući ličnu kartu za strance i dozvolu za boravak.
 - **Zdravstvena knjižica (RFZO):** podaci o osiguraniku, adresa, osnov osiguranja i nosilac osiguranja.
@@ -50,6 +51,8 @@ Aplikacija se distribuira preko GitHub-a, bez Apple Developer naloga. Komanda u 
 ## Uklanjanje
 
 ```bash
+launchctl bootout gui/$(id -u)/rs.citac-licne-karte-macos.card-watcher
+rm -f ~/Library/LaunchAgents/rs.citac-licne-karte-macos.card-watcher.plist
 pluginkit -r "/Applications/Čitač lične karte.app/Contents/PlugIns/CitacToken.appex"
 sudo rm -rf "/Applications/Čitač lične karte.app"
 sudo defaults delete /Library/Preferences/org.mozilla.firefox SecurityDevices

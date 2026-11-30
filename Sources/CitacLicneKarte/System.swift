@@ -21,6 +21,11 @@ struct FirefoxStatus: Equatable {
     var systemDriver = false
     var ready: Bool { firefox && module && policy }
 
+    /// The checks touch the disk and run pluginkit, so they never run on the main thread.
+    static func checkInBackground() async -> FirefoxStatus {
+        await Task.detached(priority: .utility) { check() }.value
+    }
+
     static func check() -> FirefoxStatus {
         let fm = FileManager.default
         let devices = (NSDictionary(contentsOfFile: policy)?["SecurityDevices"] as? [String: Any])?["Add"] as? [String: String]
@@ -312,11 +317,64 @@ enum CertificateAutoSelect {
         for name in safariNames { SecIdentitySetPreferred(identity, name as CFString, nil) }
     }
 
+    /// Keychain queries for token items go through ctkd to the card and can take seconds.
+    @discardableResult
+    static func enableInBackground() async -> Bool {
+        await Task.detached(priority: .utility) { (try? enable()) != nil }.value
+    }
+
     static func disable() {
         for app in chromium {
             CFPreferencesSetAppValue(key, nil, app as CFString)
             CFPreferencesAppSynchronize(app as CFString)
         }
         for name in safariNames { SecIdentitySetPreferred(nil, name as CFString, nil) }
+    }
+}
+
+// MARK: - Open the app when a card is inserted
+
+/// Installs the per-user LaunchAgent that runs the bundled card watcher
+/// (Contents/Helpers/citac-licne-karte-macos-card-watcher). No password needed.
+enum CardWatcherAgent {
+    static let label = "rs.citac-licne-karte-macos.card-watcher"
+    static var enabled: Bool { UserDefaults.standard.object(forKey: "openOnCardInsert") as? Bool ?? true }
+    static var helper: String { Bundle.main.bundlePath + "/Contents/Helpers/citac-licne-karte-macos-card-watcher" }
+    static var plist: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents/\(label).plist")
+    }
+
+    /// Called at launch and when the setting changes. Restarts the agent so an updated helper is used.
+    static func apply() {
+        Task.detached(priority: .utility) {
+            let domain = "gui/\(getuid())"
+            launchctl(["bootout", "\(domain)/\(label)"])
+            guard enabled, FileManager.default.isExecutableFile(atPath: helper) else {
+                try? FileManager.default.removeItem(at: plist)
+                return
+            }
+            let agent: [String: Any] = [
+                "Label": label,
+                "ProgramArguments": [helper],
+                "RunAtLoad": true,
+                "KeepAlive": true,
+                "ProcessType": "Background",
+                "LimitLoadToSessionType": "Aqua",
+            ]
+            try? FileManager.default.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)
+            guard let data = try? PropertyListSerialization.data(fromPropertyList: agent, format: .xml, options: 0),
+                  (try? data.write(to: plist)) != nil else { return }
+            launchctl(["bootstrap", domain, plist.path])
+        }
+    }
+
+    private static func launchctl(_ args: [String]) {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        p.arguments = args
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        try? p.run()
+        p.waitUntilExit()
     }
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.9.0 (2026-11-30)
+
+- Aplikacija se sama otvara kada se ubaci kartica, i kada je bila zatvorena. Radi preko malog pozadinskog procesa `citac-licne-karte-macos-card-watcher` (LaunchAgent `rs.citac-licne-karte-macos.card-watcher`), koji samo čeka događaj iz čitača i ne troši bateriju. Ako je aplikacija već otvorena, ne izlazi ispred drugih prozora. Isključuje se u meniju File, stavka „Otvori aplikaciju kada se ubaci kartica“.
+- Ispravka: aplikacija povremeno nije reagovala (točkić za učitavanje). Provera stanja drajvera i Firefox-a i traženje sertifikata u keychain-u sada rade u pozadini, ne na glavnoj niti.
+
 ## v2.8.0 (2026-11-30)
 
 - Nov ekran „Elektronski potpis“: vodi kroz besplatan kvalifikovani potpis u oblaku (cloud.eid.gov.rs), uz korake za prvo podešavanje i za potpisivanje. Prijava tamo radi ličnom kartom preko aplikacije ili aplikacijom ConsentID.

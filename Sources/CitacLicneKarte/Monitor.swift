@@ -122,10 +122,10 @@ final class CardMonitor: ObservableObject {
     /// read, point it at this card's certificate (the driver publishes it a moment after insertion).
     private func refreshCertificateAutoSelect() {
         guard !UserDefaults.standard.bool(forKey: "autoSelectOff") else { return }
-        Task {
+        Task.detached(priority: .utility) {
             for _ in 0..<6 {
                 try? await Task.sleep(for: .seconds(2))
-                if (try? CertificateAutoSelect.enable()) != nil { return }
+                if await CertificateAutoSelect.enableInBackground() { return }
             }
         }
     }
