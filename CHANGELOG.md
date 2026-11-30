@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.3.0 (2026-11-30)
+
+- Čitanje saobraćajne dozvole sa čipom: registarska oznaka, vlasnik, korisnik, podaci o vozilu (marka, model, šasija, motor, mase, gorivo, mesta) i rok važenja. Štampa, PDF i CSV rade kao za ličnu kartu.
+- Upozorenje za istek važi i za saobraćajnu dozvolu.
+- Protokol i BER format preuzeti iz projekta Baš Čelik (MIT). Samoprovera pokriva saobraćajnu na virtuelnoj kartici; prava saobraćajna još nije testirana.
+
 ## v2.2.0 (2026-11-30)
 
 - Dugme „Proveri ažuriranja“ je stalno vidljivo u bočnoj traci (sekcija „Aplikacija“), a stavka „Proveri ažuriranja…“ je i u meniju aplikacije.

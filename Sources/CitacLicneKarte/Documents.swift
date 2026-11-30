@@ -15,6 +15,7 @@ enum DocumentKind: String {
     case foreignerID = "Lična karta za strance"
     case residencePermit = "Dozvola za privremeni boravak i rad"
     case medical = "Zdravstvena knjižica"
+    case vehicle = "Saobraćajna dozvola"
 }
 
 struct CardDocument: Identifiable, Hashable {
@@ -41,7 +42,7 @@ struct CardDocument: Identifiable, Hashable {
     var fileName: String {
         let base = [givenName, surname].joined(separator: " ").applyingTransform(.toLatin, reverse: false) ?? fullName
         return (base.folding(options: .diacriticInsensitive, locale: nil)
-            .replacingOccurrences(of: " ", with: "-").lowercased()) + "-" + (kind == .medical ? "zdravstvena" : "licna-karta")
+            .replacingOccurrences(of: " ", with: "-").lowercased()) + "-" + (kind == .medical ? "zdravstvena" : kind == .vehicle ? "saobracajna" : "licna-karta")
     }
 }
 
@@ -156,6 +157,71 @@ enum MedicalCard {
                     ("Ispostava", u(a, 1629)),
                     ("Datum izdavanja", formatCardDate(s(d, 1557))),
                     ("Kartica važi do", formatCardDate(s(d, 1558))),
+                ]),
+            ])
+    }
+}
+
+// MARK: - Vehicle registration card
+
+enum VehicleCard {
+    static func make(_ t: BER.Node) -> CardDocument {
+        let reg = t.string(0x71, 0x81)
+        let make = t.string(0x71, 0xA3, 0x87), model = t.string(0x71, 0xA3, 0x89)
+        let expiry = formatYMD(t.string(0x71, 0x8D))
+        var userSurname = t.string(0x71, 0xA1, 0xA9, 0x83), userName = t.string(0x71, 0xA1, 0xA9, 0x84)
+        var userAddress = t.string(0x71, 0xA1, 0xA9, 0x85)
+        if (userSurname + userName + userAddress).isEmpty {
+            userSurname = t.string(0x72, 0xA1, 0xA9, 0x83); userName = t.string(0x72, 0xA1, 0xA9, 0x84)
+            userAddress = t.string(0x72, 0xA1, 0xA9, 0x85)
+        }
+        return CardDocument(
+            kind: .vehicle,
+            givenName: reg, surname: [make, model].filter { !$0.isEmpty }.joined(separator: " "),
+            personalNumber: t.string(0x71, 0x8A),
+            photo: nil, expiry: expiry,
+            groups: [
+                group("Podaci o dokumentu", [
+                    ("Registarska oznaka", reg),
+                    ("Datum izdavanja", formatYMD(t.string(0x71, 0x8E))),
+                    ("Važi do", expiry),
+                    ("Saobraćajnu izdao", join(t.string(0x71, 0x9F33), t.string(0x71, 0x9F35), t.string(0x71, 0x9F36))),
+                    ("Broj saobraćajne", t.string(0x71, 0x9F38)),
+                    ("Serijski broj", t.string(0x72, 0xC9)),
+                ]),
+                group("Vlasnik", [
+                    ("Prezime ili naziv", t.string(0x71, 0xA1, 0xA2, 0x83)),
+                    ("Ime", t.string(0x71, 0xA1, 0xA2, 0x84)),
+                    ("Adresa", t.string(0x71, 0xA1, 0xA2, 0x85)),
+                    ("JMBG / matični broj vlasnika", t.string(0x72, 0xC2)),
+                ]),
+                group("Korisnik", [
+                    ("Prezime ili naziv korisnika", userSurname),
+                    ("Ime korisnika", userName),
+                    ("Adresa korisnika", userAddress),
+                    ("JMBG / matični broj korisnika", t.string(0x72, 0xC3)),
+                ]),
+                group("Vozilo", [
+                    ("Marka", make),
+                    ("Model", model),
+                    ("Tip", t.string(0x71, 0xA3, 0x88)),
+                    ("Kategorija", t.string(0x72, 0x98)),
+                    ("Datum prve registracije", formatYMD(t.string(0x71, 0x82))),
+                    ("Godina proizvodnje", t.string(0x72, 0xC5)),
+                    ("Boja", t.string(0x72, 0x9F24)),
+                    ("Broj šasije", t.string(0x71, 0x8A)),
+                    ("Broj motora", t.string(0x72, 0xA5, 0x9E)),
+                    ("Zapremina motora (cm³)", t.string(0x71, 0xA5, 0x90)),
+                    ("Snaga motora (kW)", t.string(0x71, 0xA5, 0x91)),
+                    ("Pogonsko gorivo", t.string(0x71, 0xA5, 0x92)),
+                    ("Masa (kg)", t.string(0x71, 0x8C)),
+                    ("Najveća dozvoljena masa (kg)", t.string(0x71, 0xA4, 0x8B)),
+                    ("Nosivost (kg)", t.string(0x72, 0xC4)),
+                    ("Odnos snaga/masa", t.string(0x71, 0x93)),
+                    ("Broj osovina", t.string(0x72, 0x99)),
+                    ("Broj mesta za sedenje", t.string(0x71, 0xA6, 0x94)),
+                    ("Broj mesta za stajanje", t.string(0x71, 0xA6, 0x95)),
+                    ("Homologacijska oznaka", t.string(0x71, 0x8F)),
                 ]),
             ])
     }

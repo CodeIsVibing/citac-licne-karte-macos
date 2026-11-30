@@ -1,6 +1,6 @@
 # Čitač lične karte za Mac
 
-Aplikacija za macOS koja čita srpsku ličnu kartu i zdravstvenu knjižicu sa čipom, prikazuje podatke i fotografiju, štampa ih i čuva kao PDF. Usput podešava Firefox za prijavu ličnom kartom na eUpravu i eFakturu (SEF).
+Aplikacija za macOS koja čita srpsku ličnu kartu, zdravstvenu knjižicu i saobraćajnu dozvolu sa čipom, prikazuje podatke i fotografiju, štampa ih i čuva kao PDF. Usput podešava Firefox za prijavu ličnom kartom na eUpravu i eFakturu (SEF).
 
 Podaci ostaju na vašem Mac-u. Aplikacija ih nigde ne šalje.
 
@@ -23,6 +23,7 @@ Potreban je macOS 14 (Sonoma) ili noviji, na Apple Silicon ili Intel Mac-u.
 - **Čita karticu čim je ubacite.** Na ekranu se vidi svaki korak: prepoznavanje kartice, podaci o dokumentu, lični podaci, adresa, fotografija.
 - **Lična karta:** sve vrste od 2008. do danas, uključujući ličnu kartu za strance i dozvolu za boravak.
 - **Zdravstvena knjižica (RFZO):** podaci o osiguraniku, adresa, osnov osiguranja i nosilac osiguranja.
+- **Saobraćajna dozvola:** registarska oznaka, vlasnik, korisnik i podaci o vozilu.
 - **Štampa i PDF** u rasporedu kao zvanični izveštaj, sa nazivima polja na ćirilici ili latinici.
 - **Kopiranje jednim klikom:** klik na JMBG, adresu ili bilo koji podatak ga kopira.
 - **Lista očitanih dokumenata** sa izvozom u Excel (CSV). Lista postoji samo dok je aplikacija otvorena.

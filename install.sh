@@ -5,8 +5,8 @@
 # Usage: curl -fsSL https://raw.githubusercontent.com/CodeIsVibing/citac-licne-karte-macos/main/install.sh | bash
 set -euo pipefail
 
-APP_VERSION="2.2.0"
-APP_SHA="7d71e4b220af1d7cb8d2dad8c01a2828d4950492fa1befb1cff6ea41c72b260c"
+APP_VERSION="2.3.0"
+APP_SHA="2bb074be6728f3d8c8563104a71c0559bab3ac3cf5275ee171e3f28d2b6d7152"
 REPO="CodeIsVibing/citac-licne-karte-macos"
 ZIP_URL="https://github.com/$REPO/releases/download/v$APP_VERSION/Citac-licne-karte-$APP_VERSION.zip"
 APP_NAME="Čitač lične karte.app"

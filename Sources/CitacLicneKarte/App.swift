@@ -147,6 +147,33 @@ enum SelfTest {
                 check(f["Overena do (upisano na kartici)"] == "31.12.2026.", "med valid until")
             } catch { check(false, "med read: \(error)") }
 
+            // Vehicle registration card, BER layout (values invented)
+            func ber(_ tag: [UInt8], _ v: [UInt8]) -> [UInt8] { tag + (v.count < 0x80 ? [UInt8(v.count)] : [0x81, UInt8(v.count)]) + v }
+            func txt(_ tag: [UInt8], _ v: String) -> [UInt8] { ber(tag, Array(v.utf8)) }
+            func vfile(_ body: [UInt8]) -> [UInt8] { [0x00, 0x00] + body }
+            let veh = VirtualCard(atr: [0x3B, 0x9D, 0x13, 0x81, 0x31, 0x60, 0x37, 0x80, 0x31, 0xC0, 0x69, 0x4D, 0x54, 0x43, 0x4F, 0x53, 0x73, 0x02, 0x02, 0x04, 0x40],
+                files: [
+                    [0xD0, 0x01]: vfile(ber([0x71], txt([0x81], "BG123AB") + txt([0x8D], "20300115") + txt([0x8A], "TMBJJ7NE0J0123456")
+                        + ber([0xA3], txt([0x87], "ŠKODA") + txt([0x89], "OCTAVIA"))
+                        + ber([0xA1], ber([0xA2], txt([0x83], "PETROVIĆ") + txt([0x84], "PETAR") + txt([0x85], "BEOGRAD, KRUNSKA 12"))))),
+                    [0xD0, 0x11]: vfile(ber([0x72], txt([0xC5], "2018") + txt([0x98], "M1") + txt([0xC2], "0101990710020"))),
+                    [0xD0, 0x21]: vfile(ber([0x71], ber([0xA5], txt([0x90], "1598") + txt([0x91], "85")))),
+                    [0xD0, 0x31]: vfile(ber([0x72], txt([0x9F, 0x24], "BELA"))),
+                ],
+                apps: [[0xA0, 0x00, 0x00, 0x01, 0x51, 0x00, 0x00]])
+            do {
+                let d = try await CardReader(io: veh).read()
+                let f = Dictionary(d.groups.flatMap(\.fields).map { ($0.label, $0.value) }, uniquingKeysWith: { a, _ in a })
+                check(d.kind == .vehicle, "vehicle kind")
+                check(f["Registarska oznaka"] == "BG123AB", "vehicle reg")
+                check(f["Važi do"] == "15.01.2030.", "vehicle expiry \(f["Važi do"] ?? "")")
+                check(f["Marka"] == "ŠKODA" && f["Model"] == "OCTAVIA", "vehicle make/model")
+                check(f["Prezime ili naziv"] == "PETROVIĆ" && f["Adresa"] == "BEOGRAD, KRUNSKA 12", "vehicle owner")
+                check(f["Zapremina motora (cm³)"] == "1598" && f["Snaga motora (kW)"] == "85", "vehicle engine (merged 71)")
+                check(f["Boja"] == "BELA" && f["Godina proizvodnje"] == "2018", "vehicle 72 merge + 2-byte tag")
+                check(f["Broj šasije"] == "TMBJJ7NE0J0123456", "vehicle VIN")
+            } catch { check(false, "vehicle read: \(error)") }
+
             check(Script.cyrillic("Ime jednog roditelja") == "Име једног родитеља", "cyrillic \(Script.cyrillic("Ime jednog roditelja"))")
             check(Script.cyrillic("JMBG") == "ЈМБГ" && Script.cyrillic("Nj") == "Њ", "acronym")
             check(Script.cyrillic("Datum promene adrese") == "Датум промене адресе", "cyrillic 2")

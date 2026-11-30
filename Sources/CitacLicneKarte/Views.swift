@@ -157,7 +157,13 @@ extension ReaderState {
 }
 
 extension DocumentKind {
-    var symbol: String { self == .medical ? "cross.case" : "person.text.rectangle" }
+    var symbol: String {
+        switch self {
+        case .medical: return "cross.case"
+        case .vehicle: return "car"
+        default: return "person.text.rectangle"
+        }
+    }
 }
 
 // MARK: - Live reader screen
@@ -181,7 +187,7 @@ struct LiveView: View {
             case .waitingForCard:
                 Prompt(symbol: "creditcard", tint: .orange, pulse: true,
                        title: "Ubacite karticu u čitač",
-                       text: "Lična karta ili zdravstvena knjižica, čipom prema čitaču. Čitanje počinje samo.",
+                       text: "Lična karta, zdravstvena knjižica ili saobraćajna dozvola, čipom prema čitaču. Čitanje počinje samo.",
                        footnote: "Čitač: \(monitor.readerName)")
             case .reading(let step):
                 ReadingProgress(step: step)

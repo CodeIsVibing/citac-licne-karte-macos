@@ -10,6 +10,7 @@ struct PrintPage: View {
     private var title: String {
         switch doc.kind {
         case .medical: return "Pregled kartice zdravstvenog osiguranja"
+        case .vehicle: return "Čitač saobraćajne dozvole: štampa podataka"
         case .residencePermit: return "Čitač dozvole za boravak: štampa podataka"
         default: return "Čitač elektronske lične karte: štampa podataka"
         }

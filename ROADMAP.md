@@ -35,7 +35,7 @@ Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikaci
 
 ## Sledeće funkcije
 
-- **Saobraćajna dozvola.** Ima čip (eUprava objavljuje svoju aplikaciju za njeno čitanje). Baš Čelik je već čita (`card/vehicle.go`, BER format), pa se može preneti isto kao lična karta.
+- **Saobraćajna dozvola:** urađeno u v2.3.0 (BER format iz Baš Čelika). Proveriti na pravoj saobraćajnoj sa `--probe` čim bude dostupna.
 - **Overa zdravstvene knjižice sa RFZO-a.** Datum overe se ne upisuje na karticu. Baš Čelik ga preuzima sa `rfzo.rs/api_overa.php` uz ključ sa njihove stranice. Za sada aplikacija nudi link ka proveri na rfzo.rs.
 - **Elektronsko potpisivanje PDF-a** sertifikatom sa lične karte. Baš Čelik ima ovaj deo (`internal/gui/docSigner`). Pre ugradnje proveriti pravni status potpisa sa lične karte, jer država najavljuje kvalifikovani potpis u oblaku za građane.
 - **ePorezi.** Portal traži aplikaciju Smartbox. Baš Čelik ume da je emulira (`internal/smartbox`).

@@ -20,7 +20,7 @@ enum CardError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .unknownCard:
-            return "Ova kartica nije prepoznata. Aplikacija čita ličnu kartu i zdravstvenu knjižicu sa čipom."
+            return "Ova kartica nije prepoznata. Aplikacija čita ličnu kartu, zdravstvenu knjižicu i saobraćajnu dozvolu sa čipom."
         case .io(let what):
             return "Kartica nije pročitana do kraja (\(what)). Izvadite karticu i ubacite je ponovo."
         case .pinInvalid:
@@ -118,16 +118,27 @@ struct CardReader {
         [0x3B, 0x9E, 0x97, 0x80, 0x31, 0xFE, 0x45, 0x53, 0x43, 0x45, 0x20, 0x38, 0x2E, 0x30, 0x2D, 0x43, 0x31, 0x56, 0x30, 0x0D, 0x0A, 0x6E],
     ]
 
+    static let vehicleOnlyATRs: [[UInt8]] = [
+        [0x3B, 0xDB, 0x96, 0x00, 0x80, 0xB1, 0xFE, 0x45, 0x1F, 0x83, 0x00, 0x31, 0xC0, 0x64, 0x1A, 0x18, 0x01, 0x00, 0x0F, 0x90, 0x00, 0x52],
+        [0x3B, 0x9D, 0x13, 0x81, 0x31, 0x60, 0x37, 0x80, 0x31, 0xC0, 0x69, 0x4D, 0x54, 0x43, 0x4F, 0x53, 0x73, 0x02, 0x02, 0x04, 0x40],
+        [0x3B, 0x9D, 0x13, 0x81, 0x31, 0x60, 0x37, 0x80, 0x31, 0xC0, 0x69, 0x4D, 0x54, 0x43, 0x4F, 0x53, 0x73, 0x02, 0x05, 0x04, 0x47],
+        [0x3B, 0x9D, 0x18, 0x81, 0x31, 0xFC, 0x35, 0x80, 0x31, 0xC0, 0x69, 0x4D, 0x54, 0x43, 0x4F, 0x53, 0x73, 0x02, 0x05, 0x02, 0xD4],
+    ]
+
     func read() async throws -> CardDocument {
         progress(.detect)
         if io.atr == Self.apolloATR {
             return try await readID(header: 6)
         }
-        if !Self.medicalOnlyATRs.contains(io.atr), (try? await initGemalto()) == true {
+        let vehicleOnly = Self.vehicleOnlyATRs.contains(io.atr)
+        if !vehicleOnly, !Self.medicalOnlyATRs.contains(io.atr), (try? await initGemalto()) == true {
             return try await readID(header: 4)
         }
-        if (try? await initMedical()) == true {
+        if !vehicleOnly, (try? await initMedical()) == true {
             return try await readMedical()
+        }
+        if (try? await initVehicle()) == true {
+            return try await readVehicle()
         }
         throw CardError.unknownCard(io.atr.map { String(format: "%02X", $0) }.joined())
     }
@@ -224,6 +235,54 @@ struct CardReader {
         return MedicalCard.make(document: doc, fixed: fixed, variable: variable, admin: admin)
     }
 
+    // MARK: Vehicle registration card (saobraćajna dozvola)
+
+    /// Three known applet sets, reverse-engineered from the official reader (via Bas Celik).
+    private func initVehicle() async throws -> Bool {
+        let sets: [[[UInt8]]] = [
+            [[0xA0, 0x00, 0x00, 0x01, 0x51, 0x00, 0x00],
+             [0xA0, 0x00, 0x00, 0x00, 0x77, 0x01, 0x08, 0x00, 0x07, 0x00, 0x00, 0xFE, 0x00, 0x00, 0x01, 0x00],
+             [0xA0, 0x00, 0x00, 0x00, 0x77, 0x01, 0x08, 0x00, 0x07, 0x00, 0x00, 0xFE, 0x00, 0x00, 0xAD, 0xF2]],
+            [[0xA0, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00],
+             [0xF3, 0x81, 0x00, 0x00, 0x02, 0x53, 0x45, 0x52, 0x56, 0x4C, 0x04, 0x02, 0x01],
+             [0xA0, 0x00, 0x00, 0x00, 0x77, 0x01, 0x08, 0x00, 0x07, 0x00, 0x00, 0xFE, 0x00, 0x00, 0xAD, 0xF2]],
+            [[0xA0, 0x00, 0x00, 0x00, 0x18, 0x43, 0x4D, 0x00],
+             [0xA0, 0x00, 0x00, 0x00, 0x18, 0x34, 0x14, 0x01, 0x00, 0x65, 0x56, 0x4C, 0x2D, 0x30, 0x30, 0x31],
+             [0xA0, 0x00, 0x00, 0x00, 0x18, 0x65, 0x56, 0x4C, 0x2D, 0x30, 0x30, 0x31]],
+        ]
+        for set in sets {
+            guard APDU.ok(try await io.transmit(APDU.build(0x00, 0xA4, 0x04, 0x00, data: set[0]))) else { continue }
+            _ = try await io.transmit(APDU.build(0x00, 0xA4, 0x04, 0x00, data: set[1]))
+            _ = try await io.transmit(APDU.build(0x00, 0xA4, 0x04, 0x0C, data: set[2]))
+            return true
+        }
+        return false
+    }
+
+    private func readVehicleFile(_ name: [UInt8]) async throws -> [UInt8] {
+        guard APDU.ok(try await io.transmit(APDU.build(0x00, 0xA4, 0x02, 0x04, data: name))) else {
+            throw CardError.io("izbor fajla")
+        }
+        let h = try await readBinary(0, 0x20)
+        guard h.count >= 2 else { throw CardError.io("zaglavlje fajla") }
+        let offset = Int(h[1]) + 2
+        guard offset < h.count, let tag = BER.tag(Array(h[offset...])),
+              offset + tag.size < h.count, let len = BER.length(Array(h[(offset + tag.size)...])) else {
+            throw CardError.io("zaglavlje fajla")
+        }
+        return try await readBody(offset: offset, length: len.value + tag.size + len.size, chunk: 0x64)
+    }
+
+    private func readVehicle() async throws -> CardDocument {
+        var tree = BER.Node()
+        let steps: [ReadStep] = [.document, .personal, .address, .address]
+        for i in 0..<4 {
+            progress(steps[i])
+            tree.merge(try BER.parse(try await readVehicleFile([0xD0, UInt8(i * 0x10 + 1)])))
+        }
+        return VehicleCard.make(tree)
+    }
+
     // MARK: PIN (Gemalto ID cards only)
 
     private func selectCrypto() async throws {
@@ -264,4 +323,68 @@ struct CardReader {
         let c = try await io.transmit(APDU.build(0x00, 0x24, 0x00, 0x80, data: Self.padPIN(old) + Self.padPIN(new)))
         guard APDU.ok(c) else { throw CardError.io("promena PIN-a") }
     }
+}
+
+// MARK: - BER (vehicle cards)
+
+enum BER {
+    struct Node {
+        var children: [UInt32: Node] = [:]
+        var value: [UInt8]?
+
+        /// Constructed nodes merge, primitive values are replaced.
+        mutating func merge(_ other: Node) {
+            for (tag, child) in other.children {
+                if child.value != nil || children[tag] == nil { children[tag] = child }
+                else { children[tag]!.merge(child) }
+            }
+        }
+
+        func string(_ path: UInt32...) -> String {
+            var n = self
+            for t in path { guard let c = n.children[t] else { return "" }; n = c }
+            return String(decoding: n.value ?? [], as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+    }
+
+    static func tag(_ d: [UInt8]) -> (value: UInt32, primitive: Bool, size: Int)? {
+        guard let b0 = d.first else { return nil }
+        let primitive = b0 & 0x20 == 0
+        if b0 & 0x1F != 0x1F { return (UInt32(b0), primitive, 1) }
+        if d.count >= 2, d[1] & 0x80 == 0 { return (UInt32(b0) << 8 | UInt32(d[1]), primitive, 2) }
+        if d.count >= 3 { return (UInt32(b0) << 16 | UInt32(d[1]) << 8 | UInt32(d[2]), primitive, 3) }
+        return nil
+    }
+
+    static func length(_ d: [UInt8]) -> (value: Int, size: Int)? {
+        guard let b0 = d.first else { return nil }
+        if b0 < 0x80 { return (Int(b0), 1) }
+        let n = Int(b0 & 0x7F)
+        guard (1...4).contains(n), d.count > n else { return nil }
+        return (d[1...n].reduce(0) { $0 << 8 | Int($1) }, n + 1)
+    }
+
+    static func parse(_ d: [UInt8]) throws -> Node {
+        var node = Node(), i = 0
+        while i < d.count {
+            guard let t = tag(Array(d[i...])) else { throw CardError.io("BER oznaka") }
+            i += t.size
+            guard i < d.count, let l = length(Array(d[i...])) else { throw CardError.io("BER dužina") }
+            i += l.size
+            guard i + l.value <= d.count else { throw CardError.io("BER podaci") }
+            let v = Array(d[i..<i + l.value])
+            i += l.value
+            let child = t.primitive ? Node(value: v) : try parse(v)
+            if t.primitive || node.children[t.value] == nil { node.children[t.value] = child }
+            else { node.children[t.value]!.merge(child) }
+        }
+        return node
+    }
+}
+
+/// YYYYMMDD to DD.MM.YYYY.
+func formatYMD(_ s: String) -> String {
+    let c = Array(s)
+    guard c.count == 8 else { return s }
+    return "\(String(c[6...7])).\(String(c[4...5])).\(String(c[0...3]))."
 }
