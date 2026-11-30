@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.7.0 (2026-11-30)
+
+- Ekran „Prijava ličnom kartom“ prerađen: prijava radi u svakom pregledaču, a Firefox je opcioni deo. Portali (eUprava, ePorezi, eFaktura, eID) se otvaraju u podrazumevanom pregledaču.
+- „Bez prozora za izbor sertifikata“ je podrazumevano uključeno i posle svakog čitanja lične karte se usmerava na sertifikat te kartice.
+- ePorezi dodat među portale: prijava kvalifikovanim sertifikatom ide preko eid.gov.rs.
+- Lista očitanih: pretraga (ime, JMBG, adresa, broj dokumenta; latinica nalazi i ćirilicu) i čuvanje do kraja dana. Liste od prethodnih dana se brišu pri pokretanju. Isključuje se u meniju „Čuvaj listu očitanih do kraja dana“.
+- Nova dugmad sa mekim hover efektom (posvetljenje, blaga senka, 0,3 s) i reakcijom na pritisak. Glavno dugme je uvek plavo.
+- „Pismo štampe“ umesto „Štampa“, sa objašnjenjem na prelazu mišem.
+- Zdravstvena knjižica: link vodi na novu RFZO stranicu za proveru overe, uz dugmad za kopiranje broja kartice i LBO-a.
+
 ## v2.6.0 (2026-11-30)
 
 - Prijava bez izbora sertifikata: nov prekidač na ekranu „Prijava na eUpravu“. Za eid.gov.rs upisuje automatski izbor sertifikata sa lične karte za Brave, Chrome, Edge i Vivaldi (pravilo `AutoSelectCertificateForUrls`) i za Safari (keychain identity preference). Pregledač posle toga traži samo PIN.

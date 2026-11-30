@@ -12,6 +12,7 @@ struct RootView: View {
     @EnvironmentObject var updater: Updater
     @State private var firefox = FirefoxStatus.check()
     @State private var columns = NavigationSplitViewVisibility.all
+    @State private var query = ""
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
@@ -21,8 +22,9 @@ struct RootView: View {
                         .tag(Route.live)
                 }
                 if !monitor.history.isEmpty {
-                    Section("Očitano (\(monitor.history.count))") {
-                        ForEach(monitor.history) { d in
+                    let shown = monitor.history.filter { $0.matches(query) }
+                    Section(query.isEmpty ? "Očitano (\(monitor.history.count))" : "Pronađeno (\(shown.count))") {
+                        ForEach(shown) { d in
                             Label {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(d.fullName).lineLimit(1)
@@ -34,11 +36,12 @@ struct RootView: View {
                     }
                 }
                 Section("Alati") {
-                    Label("Prijava na eUpravu", systemImage: firefox.ready ? "checkmark.seal" : "exclamationmark.triangle")
+                    Label("Prijava na eUpravu", systemImage: firefox.systemDriver || firefox.ready ? "checkmark.seal" : "exclamationmark.triangle")
                         .tag(Route.firefox)
                     Label("Promena PIN-a", systemImage: "key").tag(Route.pin)
                 }
             }
+            .searchable(text: $query, placement: .sidebar, prompt: "Pretraži očitane")
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
                     Divider()
@@ -60,6 +63,7 @@ struct RootView: View {
             .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
         }
         .task {
+            if CommandLine.arguments.contains("--show-login") { monitor.route = .firefox }  // screenshots
             await updater.checkIfStale()
             // --auto-update: runs the same update as the Ažuriraj button (used to test updates)
             if CommandLine.arguments.contains("--auto-update"), case .available = updater.state {
@@ -118,18 +122,18 @@ struct UpdateFooter: View {
         switch updater.state {
         case .available(let v, let notes):
             HStack(spacing: 8) {
-                Button("Ažuriraj") { Task { await updater.update() } }.buttonStyle(.borderedProminent)
+                Button("Ažuriraj") { Task { await updater.update() } }.buttonStyle(SoftButtonStyle(prominent: true))
                 if !notes.isEmpty {
                     Button("Šta je novo") { showNotes = true }.buttonStyle(.link)
                         .popover(isPresented: $showNotes, arrowEdge: .trailing) { ReleaseNotes(version: v, notes: notes) }
                 }
             }
         case .updating, .checking:
-            Button("Proveri ažuriranja") {}.buttonStyle(.bordered).disabled(true)
+            Button("Proveri ažuriranja") {}.buttonStyle(SoftButtonStyle()).disabled(true)
         default:
             Button { Task { await updater.check(manual: true) } } label: {
                 Label("Proveri ažuriranja", systemImage: "arrow.triangle.2.circlepath")
-            }.buttonStyle(.bordered)
+            }.buttonStyle(SoftButtonStyle())
         }
     }
 }
@@ -229,7 +233,7 @@ struct Prompt: View {
             Text(text).font(.body).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center).frame(maxWidth: 380)
             if let action {
-                Button(action.0, action: action.1).buttonStyle(.borderedProminent).controlSize(.large).padding(.top, 6)
+                Button(action.0, action: action.1).buttonStyle(SoftButtonStyle(prominent: true)).padding(.top, 6)
             }
             if let footnote { Text(footnote).font(.caption).foregroundStyle(.tertiary).padding(.top, 10) }
         }
@@ -344,12 +348,12 @@ struct DocumentView: View {
     private func actionRow(compact: Bool) -> some View {
         HStack(spacing: compact ? 8 : 10) {
             Button { Output.print(doc, cyrillic: cyrillic) } label: { Label("Štampaj", systemImage: "printer") }
-                .buttonStyle(.borderedProminent).keyboardShortcut("p").fixedSize()
+                .buttonStyle(SoftButtonStyle(prominent: true)).keyboardShortcut("p").fixedSize()
             Button { Output.save(Output.pdf(doc, cyrillic: cyrillic), name: doc.fileName, type: "pdf") } label: {
                 Label("Sačuvaj PDF", systemImage: "arrow.down.doc")
                     .labelStyle(compact ? AnyLabelStyle(.iconOnly) : AnyLabelStyle(.titleAndIcon))
             }
-            .keyboardShortcut("s").fixedSize().help("Sačuvaj PDF")
+            .buttonStyle(SoftButtonStyle()).keyboardShortcut("s").fixedSize().help("Sačuvaj PDF")
             Button {
                 let text = doc.groups.flatMap(\.fields).map { "\($0.label): \($0.value)" }.joined(separator: "\n")
                 NSPasteboard.general.clearContents()
@@ -359,36 +363,46 @@ struct DocumentView: View {
                 Label(copied == "__all" ? "Kopirano" : "Kopiraj sve", systemImage: copied == "__all" ? "checkmark" : "doc.on.doc")
                     .labelStyle(compact ? AnyLabelStyle(.iconOnly) : AnyLabelStyle(.titleAndIcon))
             }
-            .fixedSize().help("Kopiraj sve podatke")
+            .buttonStyle(SoftButtonStyle()).fixedSize().help("Kopiraj sve podatke")
             Spacer(minLength: compact ? 8 : 16)
-            if !compact { Text("Štampa:").foregroundStyle(.secondary).fixedSize() }
+            if !compact { Text("Pismo štampe:").foregroundStyle(.secondary).fixedSize() }
             Picker("Štampa", selection: $cyrillic) {
                 Text(compact ? "Ćir" : "Ćirilica").tag(true)
                 Text(compact ? "Lat" : "Latinica").tag(false)
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
-            .help("Pismo naziva polja na štampi i u PDF-u")
+            .help("Pismo kojim su na štampi i u PDF-u ispisani nazivi polja (Prezime, Ime, Datum rođenja…). Podaci sa kartice se uvek štampaju onako kako su upisani na čipu.")
             if fromHistory {
                 Button(role: .destructive) { monitor.remove(doc); monitor.route = .live } label: { Image(systemName: "trash") }
-                    .fixedSize().help("Ukloni sa liste")
+                    .buttonStyle(SoftButtonStyle()).fixedSize().help("Ukloni sa liste")
             }
         }
     }
 
     private var medicalNote: some View {
-        HStack(alignment: .top, spacing: 10) {
+        let field = { (label: String) in doc.groups.flatMap(\.fields).first { $0.label == label }?.value ?? "" }
+        let card = field("Broj zdravstvene kartice"), lbo = field("LBO")
+        return HStack(alignment: .top, spacing: 10) {
             Image(systemName: "info.circle").foregroundStyle(.blue)
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Datum overe na kartici se ne menja kada se knjižica overi. Tačan datum je na RFZO portalu.")
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Datum overe na kartici se ne menja kada se knjižica overi. Tačan datum proverite na sajtu RFZO-a: „Провера валидности здравствене исправе“, uz broj kartice (КЗО) i LBO.")
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Proveri overu na rfzo.rs") {
-                    NSWorkspace.shared.open(URL(string: "https://rfzo.rs/proveraUplateDoprinosa2.php")!)
-                }.buttonStyle(.link)
+                HStack(spacing: 8) {
+                    Button("Otvori proveru na rfzo.rs") { NSWorkspace.shared.open(URL(string: "https://rfzo.rs/dobrodosli2")!) }
+                        .buttonStyle(SoftButtonStyle(prominent: true))
+                    Button("Kopiraj broj kartice") { copy(card) }.buttonStyle(SoftButtonStyle()).disabled(card.isEmpty)
+                    Button("Kopiraj LBO") { copy(lbo) }.buttonStyle(SoftButtonStyle()).disabled(lbo.isEmpty)
+                }
             }
         }
         .font(.callout)
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 10).fill(.blue.opacity(0.08)))
+    }
+
+    private func copy(_ s: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(s, forType: .string)
     }
 }
 
@@ -446,108 +460,113 @@ struct FirefoxView: View {
     @Binding var status: FirefoxStatus
     @State private var working = false
     @State private var message: (String, Bool)?
-    @State private var autoSelect = CertificateAutoSelect.isEnabled
-    @State private var autoSelectError: String?
+    @AppStorage("autoSelectOff") private var autoSelectOff = false
+    @State private var autoSelectNote: String?
+    @State private var showFirefox = false
 
     private let portals = [
-        ("eUprava", "Portal elektronske uprave", "https://euprava.gov.rs"),
-        ("eFaktura (SEF)", "Sistem elektronskih faktura", "https://efaktura.mfin.gov.rs/login"),
-        ("eID", "Portal za elektronsku identifikaciju", "https://eid.gov.rs"),
+        ("eUprava", "Usluge elektronske uprave", "https://euprava.gov.rs"),
+        ("ePorezi", "Poreska uprava", "https://eporezi.purs.gov.rs"),
+        ("eFaktura (SEF)", "Elektronske fakture", "https://efaktura.mfin.gov.rs/login"),
+        ("eID", "Nalog za prijavu", "https://eid.gov.rs"),
     ]
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Prijava ličnom kartom").font(.system(size: 26, weight: .semibold)).tracking(-0.3)
-                    Text("Lična karta radi u Firefox-u preko modula, a u Safari-ju, Chrome-u i Brave-u preko sistemskog drajvera iz ove aplikacije. Kada portal zatraži PIN, macOS prikazuje svoj prozor za unos.")
+                    Text("Prijava radi u svakom pregledaču: Safari, Chrome, Brave, Edge i Firefox. Kada portal zatraži PIN, pojavi se prozor za unos.")
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
-                VStack(spacing: 0) {
-                    CheckRow(ok: status.firefox, title: "Firefox je instaliran")
-                    Divider().padding(.leading, 40)
-                    CheckRow(ok: status.module, title: "Modul za ličnu kartu je instaliran")
-                    Divider().padding(.leading, 40)
-                    CheckRow(ok: status.policy, title: "Firefox koristi ličnu kartu")
-                    Divider().padding(.leading, 40)
-                    CheckRow(ok: status.systemDriver, title: "Safari, Chrome i Brave (sistemski drajver, novo)")
-                }
-                .background(RoundedRectangle(cornerRadius: 10).fill(.background.secondary))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(.separator.opacity(0.6), lineWidth: 0.5))
 
-                if !status.ready || working {
-                    HStack(spacing: 12) {
-                        Button { Task { await setup() } } label: {
-                            Text(working ? "Podešavam…" : "Podesi automatski")
+                Panel {
+                    CheckRow(ok: status.systemDriver, title: "Drajver za ličnu kartu (Safari, Chrome, Brave, Edge)")
+                    Divider().padding(.leading, 44)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Toggle(isOn: Binding(get: { !autoSelectOff }, set: { on in
+                            autoSelectOff = !on
+                            autoSelectNote = nil
+                            if on {
+                                do { try CertificateAutoSelect.enable() }
+                                catch { autoSelectNote = "Uključeno. Primeniće se čim ubacite ličnu kartu." }
+                            } else {
+                                CertificateAutoSelect.disable()
+                            }
+                        })) {
+                            Text("Bez prozora za izbor sertifikata").frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .buttonStyle(.borderedProminent).controlSize(.large).disabled(working)
-                        if working { ProgressView().controlSize(.small) }
+                        .toggleStyle(.switch)
+                        Text(autoSelectNote ?? "Pregledač odmah koristi sertifikat sa lične karte i traži samo PIN. Posle promene zatvorite pregledač (Cmd + Q) i otvorite ga ponovo.")
+                            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
-                    Text(working ? "Ako Firefox nije instaliran, preuzimanje traje minut ili dva."
-                                 : "macOS će tražiti lozinku ovog Mac-a, jer se podešavanje upisuje za sve korisnike.")
-                        .font(.callout).foregroundStyle(.secondary)
+                    .padding(.horizontal, 14).padding(.vertical, 12)
                 }
-                if let (m, ok) = message {
-                    Label(m, systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                        .foregroundStyle(ok ? .green : .orange).fixedSize(horizontal: false, vertical: true)
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Otvori portal").font(.headline)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+                        ForEach(portals, id: \.0) { p in
+                            Button { NSWorkspace.shared.open(URL(string: p.2)!) } label: {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(p.0).font(.body.weight(.semibold))
+                                    Text(p.1).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                                .padding(12)
+                            }
+                            .buttonStyle(CardButtonStyle())
+                        }
+                    }
+                    Text("Portal se otvara u vašem podrazumevanom pregledaču.").font(.caption).foregroundStyle(.tertiary)
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Bez izbora sertifikata").font(.headline)
-                    Toggle(isOn: Binding(get: { autoSelect }, set: { on in
-                        autoSelectError = nil
-                        if on {
-                            do { try CertificateAutoSelect.enable(); autoSelect = true }
-                            catch { autoSelectError = error.localizedDescription }
-                        } else {
-                            CertificateAutoSelect.disable(); autoSelect = false
+                    Text("Kako se prijavljujete").font(.headline)
+                    ForEach(Array([
+                        "Ubacite ličnu kartu u čitač.",
+                        "Na portalu izaberite prijavu kvalifikovanim elektronskim sertifikatom.",
+                        "Unesite PIN lične karte u prozor koji se pojavi.",
+                    ].enumerated()), id: \.offset) { i, s in
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text("\(i + 1)").font(.callout.weight(.semibold).monospacedDigit())
+                                .frame(width: 22, height: 22).background(Circle().fill(.quaternary))
+                            Text(s).fixedSize(horizontal: false, vertical: true)
                         }
-                    })) {
-                        Text("Na eid.gov.rs odmah koristi sertifikat sa lične karte, bez prozora za izbor")
-                    }
-                    .toggleStyle(.switch)
-                    Text("Važi za Safari, Brave, Chrome i Edge. Pri uključivanju lična karta mora biti u čitaču. Posle toga zatvorite pregledač (Cmd + Q) i otvorite ga ponovo; on onda traži samo PIN.")
-                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    if let e = autoSelectError {
-                        Label(e, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange)
-                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
 
-                if status.ready {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Otvori u Firefox-u").font(.headline)
-                        HStack(spacing: 12) {
-                            ForEach(portals, id: \.0) { p in
-                                Button { FirefoxSetup.open(p.2) } label: {
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(p.0).font(.body.weight(.semibold))
-                                        Text(p.1).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading)
-                                    }
-                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                    .padding(12)
-                                    .background(RoundedRectangle(cornerRadius: 10).fill(.background.secondary))
-                                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(.separator.opacity(0.6), lineWidth: 0.5))
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(PressStyle())
+                DisclosureGroup(isExpanded: $showFirefox) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Firefox ne koristi drajver sistema, nego svoj modul. Potreban je samo ako se prijavljujete iz Firefox-a.")
+                            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Panel {
+                            CheckRow(ok: status.firefox, title: "Firefox je instaliran")
+                            Divider().padding(.leading, 44)
+                            CheckRow(ok: status.module, title: "Modul za ličnu kartu je instaliran")
+                            Divider().padding(.leading, 44)
+                            CheckRow(ok: status.policy, title: "Firefox koristi ličnu kartu")
+                        }
+                        if !status.ready || working {
+                            HStack(spacing: 12) {
+                                Button(working ? "Podešavam…" : "Podesi Firefox") { Task { await setup() } }
+                                    .buttonStyle(SoftButtonStyle(prominent: true)).disabled(working)
+                                if working { ProgressView().controlSize(.small) }
                             }
+                            Text("macOS traži lozinku ovog Mac-a, jer se podešavanje upisuje za sve korisnike.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        if let (m, ok) = message {
+                            Label(m, systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                .foregroundStyle(ok ? .green : .orange).fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Kako se prijavljujete").font(.headline)
-                        ForEach(Array([
-                            "Ubacite ličnu kartu u čitač.",
-                            "Na portalu izaberite prijavu kvalifikovanim elektronskim sertifikatom.",
-                            "Firefox nudi sertifikate. Izaberite sertifikat za autentifikaciju.",
-                            "Unesite PIN lične karte.",
-                        ].enumerated()), id: \.offset) { i, s in
-                            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                                Text("\(i + 1)").font(.callout.weight(.semibold).monospacedDigit())
-                                    .frame(width: 22, height: 22).background(Circle().fill(.quaternary))
-                                Text(s).fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
+                    .padding(.top, 10)
+                } label: {
+                    HStack {
+                        Text("Firefox (opciono)").font(.headline)
+                        Spacer()
+                        Text(status.ready ? "Podešen" : "Nije podešen").font(.callout).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -563,11 +582,21 @@ struct FirefoxView: View {
         status = FirefoxStatus.check()
         switch r {
         case .success:
-            message = status.ready ? ("Sve je spremno. Ako je Firefox bio otvoren, zatvorite ga (Cmd + Q) i otvorite ponovo.", true)
+            message = status.ready ? ("Firefox je spreman. Ako je bio otvoren, zatvorite ga (Cmd + Q) i otvorite ponovo.", true)
                                    : ("Podešavanje je završeno, ali provera i dalje ne prolazi. Pokušajte ponovo.", false)
         case .failure(let e):
             message = (e.localizedDescription, false)
         }
+    }
+}
+
+/// Rounded group background used on the login screen.
+struct Panel<Content: View>: View {
+    @ViewBuilder let content: Content
+    var body: some View {
+        VStack(spacing: 0) { content }
+            .background(RoundedRectangle(cornerRadius: 12).fill(.background.secondary))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(.separator.opacity(0.6), lineWidth: 0.5))
     }
 }
 
@@ -586,11 +615,59 @@ struct CheckRow: View {
     }
 }
 
-struct PressStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+/// Capsule button with a soft hover: the fill brightens, a faint shadow lifts it,
+/// press scales to 0.97. Hover eases over 0.3 s, press reacts in 0.12 s.
+struct SoftButtonStyle: ButtonStyle {
+    var prominent = false
+    func makeBody(configuration: Configuration) -> some View { Styled(configuration: configuration, prominent: prominent) }
+
+    private struct Styled: View {
+        let configuration: Configuration
+        let prominent: Bool
+        @State private var hover = false
+        @Environment(\.isEnabled) private var enabled
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            configuration.label
+                .lineLimit(1)
+                .padding(.horizontal, 14).padding(.vertical, 7)
+                .foregroundStyle(prominent ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                .background(Capsule().fill(prominent ? AnyShapeStyle(Color.brand.opacity(hover ? 1 : 0.88))
+                                                     : AnyShapeStyle(Color.primary.opacity(hover ? 0.13 : 0.07))))
+                .overlay(Capsule().strokeBorder(Color.primary.opacity(hover ? 0.16 : 0.06), lineWidth: 0.5))
+                .shadow(color: .black.opacity(hover && enabled ? 0.16 : 0), radius: hover ? 6 : 0, y: hover ? 2 : 0)
+                .scaleEffect(configuration.isPressed ? 0.97 : (hover && !reduceMotion ? 1.02 : 1))
+                .opacity(enabled ? 1 : 0.45)
+                .contentShape(Capsule())
+                .onHover { hover = $0 && enabled }
+                .animation(.easeOut(duration: 0.3), value: hover)
+                .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+        }
+    }
+}
+
+/// Tile button (portals): border and fill light up on hover, slight lift.
+struct CardButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Styled(configuration: configuration) }
+
+    private struct Styled: View {
+        let configuration: Configuration
+        @State private var hover = false
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            configuration.label
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(hover ? 0.09 : 0.05)))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(hover ? Color.brand.opacity(0.7) : Color.primary.opacity(0.1), lineWidth: hover ? 1 : 0.5))
+                .shadow(color: .black.opacity(hover ? 0.14 : 0), radius: hover ? 8 : 0, y: hover ? 3 : 0)
+                .offset(y: hover && !reduceMotion ? -1.5 : 0)
+                .scaleEffect(configuration.isPressed ? 0.98 : 1)
+                .contentShape(RoundedRectangle(cornerRadius: 12))
+                .onHover { hover = $0 }
+                .animation(.easeOut(duration: 0.3), value: hover)
+                .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+        }
     }
 }
 
@@ -643,7 +720,7 @@ struct PinView: View {
                     .frame(maxWidth: 320)
                     HStack(spacing: 12) {
                         Button("Promeni PIN") { Task { await change() } }
-                            .buttonStyle(.borderedProminent).controlSize(.large).disabled(!canSubmit)
+                            .buttonStyle(SoftButtonStyle(prominent: true)).disabled(!canSubmit)
                         if working { ProgressView().controlSize(.small) }
                     }
                     Text("Posle 3 pogrešna unosa trenutnog PIN-a kartica se zaključava. Proverite PIN pre slanja.")
@@ -694,4 +771,10 @@ struct AnyLabelStyle: LabelStyle {
     private let make: (Configuration) -> AnyView
     init<S: LabelStyle>(_ style: S) { make = { AnyView(style.makeBody(configuration: $0)) } }
     func makeBody(configuration: Configuration) -> some View { make(configuration) }
+}
+
+extension Color {
+    /// Blue from the app icon. Primary buttons use it instead of the system accent,
+    /// so "Štampaj" never turns red on Macs with a red accent color.
+    static let brand = Color(red: 0.16, green: 0.43, blue: 0.93)
 }

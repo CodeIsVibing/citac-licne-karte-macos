@@ -5,6 +5,7 @@ import CryptoTokenKit
 struct CitacApp: App {
     @StateObject private var monitor = CardMonitor(demo: CommandLine.arguments.contains("--demo"))
     @StateObject private var updater = Updater()
+    @AppStorage("keepHistory") private var keepHistory = true
 
     init() {
         if CommandLine.arguments.contains("--self-test") { SelfTest.run() }
@@ -39,6 +40,8 @@ struct CitacApp: App {
                 }
                 .keyboardShortcut("e")
                 .disabled(monitor.history.isEmpty)
+                Toggle("Čuvaj listu očitanih do kraja dana", isOn: $keepHistory)
+                    .onChange(of: keepHistory) { _, _ in HistoryStore.save(monitor.history) }
                 Button("Obriši listu očitanih") { monitor.history.removeAll(); monitor.current = nil; monitor.route = .live }
                     .disabled(monitor.history.isEmpty)
             }
@@ -125,6 +128,9 @@ enum SelfTest {
                 check(f["Mesto rođenja, opština i država"] == "BEOGRAD, SAVSKI VENAC, SRBIJA", "id birth place")
                 check(d.photo == Data([0xFF, 0xD8, 0xFF, 0xD9]), "id photo")
                 check(d.expiry == "01.01.2030.", "id expiry")
+                check(d.matches("petrovic") && d.matches("0101990") && d.matches("krunska") && !d.matches("jovanovic"), "search")
+                let back = try JSONDecoder().decode(CardDocument.self, from: JSONEncoder().encode(d))
+                check(back == d && back.photo == d.photo, "history codable roundtrip")
             } catch { check(false, "id read: \(error)") }
 
             // Medical card (values invented)

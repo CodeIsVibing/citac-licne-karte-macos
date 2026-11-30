@@ -1,16 +1,16 @@
 import Foundation
 
-struct Field: Hashable {
+struct Field: Hashable, Codable {
     let label: String
     let value: String
 }
 
-struct FieldGroup: Hashable {
+struct FieldGroup: Hashable, Codable {
     let title: String
     let fields: [Field]
 }
 
-enum DocumentKind: String {
+enum DocumentKind: String, Codable {
     case id = "Lična karta"
     case foreignerID = "Lična karta za strance"
     case residencePermit = "Dozvola za privremeni boravak i rad"
@@ -18,16 +18,26 @@ enum DocumentKind: String {
     case vehicle = "Saobraćajna dozvola"
 }
 
-struct CardDocument: Identifiable, Hashable {
-    let id = UUID()
+struct CardDocument: Identifiable, Hashable, Codable {
+    var id = UUID()
     let kind: DocumentKind
-    let readAt = Date()
+    var readAt = Date()
     let givenName: String
     let surname: String
     let personalNumber: String
     let photo: Data?
     let expiry: String   // DD.MM.YYYY.
     let groups: [FieldGroup]
+
+    /// Matches the search text against the name and every field (case and diacritics ignored).
+    func matches(_ query: String) -> Bool {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        if q.isEmpty { return true }
+        let opts: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        let latin = { (s: String) in s.applyingTransform(.toLatin, reverse: false) ?? s }
+        return ([fullName, kind.rawValue] + groups.flatMap(\.fields).map(\.value))
+            .contains { $0.range(of: q, options: opts) != nil || latin($0).range(of: q, options: opts) != nil }
+    }
 
     var fullName: String { [givenName, surname].filter { !$0.isEmpty }.joined(separator: " ") }
 

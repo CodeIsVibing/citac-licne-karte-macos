@@ -24,7 +24,10 @@ enum ReaderState: Equatable {
 final class CardMonitor: ObservableObject {
     @Published var state: ReaderState = .noReader
     @Published var readerName = ""
-    @Published var history: [CardDocument] = []
+    @Published var history: [CardDocument] = [] {
+        didSet { if !isDemo { HistoryStore.save(history) } }
+    }
+    private var isDemo = false
     @Published var current: CardDocument?
     @Published var route: Route? = .live
 
@@ -34,7 +37,8 @@ final class CardMonitor: ObservableObject {
     private var slot: TKSmartCardSlot?
 
     init(demo: Bool = false) {
-        if demo { loadDemo(); return }
+        if demo { isDemo = true; loadDemo(); return }
+        history = HistoryStore.loadToday()
         namesObs = manager?.observe(\.slotNames, options: [.initial, .new]) { [weak self] _, _ in
             Task { @MainActor in self?.pickReader() }
         }
@@ -88,6 +92,7 @@ final class CardMonitor: ObservableObject {
                 history.insert(doc, at: 0)
                 if case .doc = route { route = .live }
                 state = .read
+                if doc.kind != .medical && doc.kind != .vehicle { refreshCertificateAutoSelect() }
             } catch {
                 state = .failed(error.localizedDescription)
             }
@@ -111,6 +116,18 @@ final class CardMonitor: ObservableObject {
         }
         defer { card.endSession() }
         return try await body(card)
+    }
+
+    /// "Bez prozora za izbor sertifikata" is on unless the user turned it off. After each ID card
+    /// read, point it at this card's certificate (the driver publishes it a moment after insertion).
+    private func refreshCertificateAutoSelect() {
+        guard !UserDefaults.standard.bool(forKey: "autoSelectOff") else { return }
+        Task {
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .seconds(2))
+                if (try? CertificateAutoSelect.enable()) != nil { return }
+            }
+        }
     }
 
     func remove(_ doc: CardDocument) {
@@ -149,5 +166,41 @@ final class CardMonitor: ObservableObject {
         history = [id, med]
         current = id
         state = .read
+    }
+}
+
+// MARK: - Read list kept until the end of the day
+
+/// Keeps today's read list in Application Support (readable only by this user),
+/// so it survives closing the app. Lists from earlier days are deleted at launch.
+/// Turned off with the "keepHistory" setting.
+enum HistoryStore {
+    static var dir: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Citac licne karte", isDirectory: true)
+    }
+    static var enabled: Bool { UserDefaults.standard.object(forKey: "keepHistory") as? Bool ?? true }
+
+    private static func file(_ day: Date = Date()) -> URL {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
+        return dir.appendingPathComponent("ocitano-\(f.string(from: day)).json")
+    }
+
+    static func loadToday() -> [CardDocument] {
+        let fm = FileManager.default
+        let today = file().lastPathComponent
+        for f in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where f.hasPrefix("ocitano-") && f != today {
+            try? fm.removeItem(at: dir.appendingPathComponent(f))
+        }
+        guard enabled, let data = try? Data(contentsOf: file()) else { return [] }
+        return (try? JSONDecoder().decode([CardDocument].self, from: data)) ?? []
+    }
+
+    static func save(_ docs: [CardDocument]) {
+        let fm = FileManager.default
+        guard enabled, !docs.isEmpty else { try? fm.removeItem(at: file()); return }
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        guard let data = try? JSONEncoder().encode(docs) else { return }
+        fm.createFile(atPath: file().path, contents: data, attributes: [.posixPermissions: 0o600])
     }
 }
