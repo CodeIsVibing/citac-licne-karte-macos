@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.9.1 (2026-11-30)
+
+- Ispravka: posle ažuriranja macOS je tražio lozinku keychain-a za „https://prijavas.eid.gov.rs/“. Aplikacija sada ima stalan identitet potpisa (po ID-ju aplikacije umesto po otisku build-a), pa keychain prepoznaje i nove verzije. Posle ove verzije prozor se pojavljuje još jednom; izaberite „Always Allow“.
+
 ## v2.9.0 (2026-11-30)
 
 - Aplikacija se sama otvara kada se ubaci kartica, i kada je bila zatvorena. Radi preko malog pozadinskog procesa `citac-licne-karte-macos-card-watcher` (LaunchAgent `rs.citac-licne-karte-macos.card-watcher`), koji samo čeka događaj iz čitača i ne troši bateriju. Ako je aplikacija već otvorena, ne izlazi ispred drugih prozora. Isključuje se u meniju File, stavka „Otvori aplikaciju kada se ubaci kartica“.

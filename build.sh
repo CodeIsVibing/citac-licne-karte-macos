@@ -62,7 +62,11 @@ codesign --force --sign - --identifier rs.citac-licne-karte-macos.card-watcher \
 
 # Sign inside out: the extension keeps its own sandbox entitlements
 codesign --force --sign - --entitlements Extension/entitlements.plist "$APPEX"
-codesign --force --sign - --entitlements packaging/entitlements.plist "$APP"
+# Ad-hoc signatures change with every build, and keychain items remember the app by its
+# designated requirement. An identifier-based requirement stays the same across versions,
+# so updates do not trigger keychain password prompts (Safari identity preference).
+codesign --force --sign - -r='designated => identifier "rs.codeisvibing.citac-licne-karte"' \
+  --entitlements packaging/entitlements.plist "$APP"
 codesign --verify --deep --strict "$APP"
 ditto -c -k --keepParent "$APP" "$ZIP"
 echo "ZIP: $ZIP"
