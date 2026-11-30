@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.6.0 (2026-11-30)
+
+- Prijava bez izbora sertifikata: nov prekidač na ekranu „Prijava na eUpravu“. Za eid.gov.rs upisuje automatski izbor sertifikata sa lične karte za Brave, Chrome, Edge i Vivaldi (pravilo `AutoSelectCertificateForUrls`) i za Safari (keychain identity preference). Pregledač posle toga traži samo PIN.
+- Drajver na karticama sa dva sertifikata nudi samo sertifikat za prijavu. Sertifikat za kvalifikovani potpis (non-repudiation) se ne prikazuje u pregledačima.
+- Uzak prozor: „Sačuvaj PDF“ i „Kopiraj sve“ postaju ikone, a izbor pisma „Ćir / Lat“, umesto skraćenih natpisa.
+
 ## v2.5.0 (2026-11-30)
 
 - Deo za ažuriranje je zakačen na dno leve strane i uvek je iste visine: status u prvom redu, dugme u drugom.

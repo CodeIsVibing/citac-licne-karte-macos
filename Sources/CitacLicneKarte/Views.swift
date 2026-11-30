@@ -331,33 +331,48 @@ struct DocumentView: View {
         }
     }
 
+    /// Full labels when they fit; in a narrow window the secondary buttons become icons
+    /// (name on hover) instead of truncated labels.
     private var actions: some View {
-        HStack(spacing: 10) {
+        ViewThatFits(in: .horizontal) {
+            actionRow(compact: false)
+            actionRow(compact: true)
+        }
+        .controlSize(.large)
+    }
+
+    private func actionRow(compact: Bool) -> some View {
+        HStack(spacing: compact ? 8 : 10) {
             Button { Output.print(doc, cyrillic: cyrillic) } label: { Label("Štampaj", systemImage: "printer") }
-                .buttonStyle(.borderedProminent).keyboardShortcut("p")
+                .buttonStyle(.borderedProminent).keyboardShortcut("p").fixedSize()
             Button { Output.save(Output.pdf(doc, cyrillic: cyrillic), name: doc.fileName, type: "pdf") } label: {
                 Label("Sačuvaj PDF", systemImage: "arrow.down.doc")
-            }.keyboardShortcut("s")
+                    .labelStyle(compact ? AnyLabelStyle(.iconOnly) : AnyLabelStyle(.titleAndIcon))
+            }
+            .keyboardShortcut("s").fixedSize().help("Sačuvaj PDF")
             Button {
                 let text = doc.groups.flatMap(\.fields).map { "\($0.label): \($0.value)" }.joined(separator: "\n")
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType: .string)
                 copied = "__all"
-            } label: { Label(copied == "__all" ? "Kopirano" : "Kopiraj sve", systemImage: copied == "__all" ? "checkmark" : "doc.on.doc") }
-            Spacer()
-            Text("Štampa:").foregroundStyle(.secondary)
+            } label: {
+                Label(copied == "__all" ? "Kopirano" : "Kopiraj sve", systemImage: copied == "__all" ? "checkmark" : "doc.on.doc")
+                    .labelStyle(compact ? AnyLabelStyle(.iconOnly) : AnyLabelStyle(.titleAndIcon))
+            }
+            .fixedSize().help("Kopiraj sve podatke")
+            Spacer(minLength: compact ? 8 : 16)
+            if !compact { Text("Štampa:").foregroundStyle(.secondary).fixedSize() }
             Picker("Štampa", selection: $cyrillic) {
-                Text("Ćirilica").tag(true)
-                Text("Latinica").tag(false)
+                Text(compact ? "Ćir" : "Ćirilica").tag(true)
+                Text(compact ? "Lat" : "Latinica").tag(false)
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
             .help("Pismo naziva polja na štampi i u PDF-u")
             if fromHistory {
                 Button(role: .destructive) { monitor.remove(doc); monitor.route = .live } label: { Image(systemName: "trash") }
-                    .help("Ukloni sa liste")
+                    .fixedSize().help("Ukloni sa liste")
             }
         }
-        .controlSize(.large)
     }
 
     private var medicalNote: some View {
@@ -431,6 +446,8 @@ struct FirefoxView: View {
     @Binding var status: FirefoxStatus
     @State private var working = false
     @State private var message: (String, Bool)?
+    @State private var autoSelect = CertificateAutoSelect.isEnabled
+    @State private var autoSelectError: String?
 
     private let portals = [
         ("eUprava", "Portal elektronske uprave", "https://euprava.gov.rs"),
@@ -473,6 +490,28 @@ struct FirefoxView: View {
                 if let (m, ok) = message {
                     Label(m, systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .foregroundStyle(ok ? .green : .orange).fixedSize(horizontal: false, vertical: true)
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Bez izbora sertifikata").font(.headline)
+                    Toggle(isOn: Binding(get: { autoSelect }, set: { on in
+                        autoSelectError = nil
+                        if on {
+                            do { try CertificateAutoSelect.enable(); autoSelect = true }
+                            catch { autoSelectError = error.localizedDescription }
+                        } else {
+                            CertificateAutoSelect.disable(); autoSelect = false
+                        }
+                    })) {
+                        Text("Na eid.gov.rs odmah koristi sertifikat sa lične karte, bez prozora za izbor")
+                    }
+                    .toggleStyle(.switch)
+                    Text("Važi za Safari, Brave, Chrome i Edge. Pri uključivanju lična karta mora biti u čitaču. Posle toga zatvorite pregledač (Cmd + Q) i otvorite ga ponovo; on onda traži samo PIN.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if let e = autoSelectError {
+                        Label(e, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
 
                 if status.ready {
@@ -648,4 +687,11 @@ struct PinView: View {
         }
         await loadTries()
     }
+}
+
+/// Type-erased label style, to switch between icon-only and full labels.
+struct AnyLabelStyle: LabelStyle {
+    private let make: (Configuration) -> AnyView
+    init<S: LabelStyle>(_ style: S) { make = { AnyView(style.makeBody(configuration: $0)) } }
+    func makeBody(configuration: Configuration) -> some View { make(configuration) }
 }

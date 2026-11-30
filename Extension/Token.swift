@@ -73,11 +73,23 @@ enum CardEdge {
             }
         }
 
-        return certs.compactMap { c in
+        let all: [Identity] = certs.compactMap { c in
             guard let key = keys[c.id], let cert = SecCertificateCreateWithData(nil, c.der as CFData) else { return nil }
             let summary = SecCertificateCopySubjectSummary(cert) as String? ?? c.label
             return Identity(certificate: cert, certFile: c.file, keyFile: key, label: summary)
         }
+        // Cards with two certificates carry one for login and one for qualified signing
+        // (non-repudiation). Browsers then ask which one to use, and only the login one works.
+        // Publish only the login certificate; never drop all of them.
+        let login = all.filter { !isSigningOnly($0.certificate) }
+        return login.isEmpty ? all : login
+    }
+
+    static func isSigningOnly(_ cert: SecCertificate) -> Bool {
+        guard let values = SecCertificateCopyValues(cert, [kSecOIDKeyUsage] as CFArray, nil) as? [String: Any],
+              let usage = values[kSecOIDKeyUsage as String] as? [String: Any],
+              let bits = (usage[kSecPropertyKeyValue as String] as? NSNumber)?.uint32Value else { return false }
+        return bits & 0x2 != 0  // kSecKeyUsageNonRepudiation
     }
 }
 

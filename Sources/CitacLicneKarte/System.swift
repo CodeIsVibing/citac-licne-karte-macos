@@ -257,3 +257,66 @@ enum TokenDriverRegistration {
         return String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).contains(id)
     }
 }
+
+// MARK: - Skip the certificate picker on eid.gov.rs
+
+/// Makes browsers pick the ID card login certificate on eid.gov.rs by themselves,
+/// so only the PIN is asked. Chromium browsers read the AutoSelectCertificateForUrls
+/// policy from their preferences; Safari uses a keychain identity preference.
+enum CertificateAutoSelect {
+    static let key = "AutoSelectCertificateForUrls" as CFString
+    static let chromium = ["com.brave.Browser", "com.google.Chrome", "com.microsoft.edgemac", "com.vivaldi.Vivaldi"]
+    static let safariNames = ["https://prijavas.eid.gov.rs/", "prijavas.eid.gov.rs"]
+
+    enum Failure: LocalizedError {
+        case noCard
+        var errorDescription: String? {
+            "Sertifikat sa lične karte nije pronađen. Ubacite ličnu kartu u čitač, sačekajte par sekundi i pokušajte ponovo."
+        }
+    }
+
+    static var isEnabled: Bool {
+        CFPreferencesCopyAppValue(key, chromium[0] as CFString) != nil
+    }
+
+    /// The login identity from the card (published by the app's card driver).
+    static func cardIdentity() -> (identity: SecIdentity, issuerCN: String)? {
+        let q: [String: Any] = [kSecClass as String: kSecClassIdentity, kSecMatchLimit as String: kSecMatchLimitAll,
+                                kSecReturnRef as String: true, kSecAttrAccessGroup as String: kSecAttrAccessGroupToken]
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let ids = out as? [SecIdentity] else { return nil }
+        for id in ids {
+            var cert: SecCertificate?
+            guard SecIdentityCopyCertificate(id, &cert) == errSecSuccess, let cert,
+                  let cn = issuerCN(cert), cn.uppercased().contains("MUP") else { continue }
+            return (id, cn)
+        }
+        return nil
+    }
+
+    static func issuerCN(_ cert: SecCertificate) -> String? {
+        guard let v = SecCertificateCopyValues(cert, [kSecOIDX509V1IssuerName] as CFArray, nil) as? [String: Any],
+              let issuer = v[kSecOIDX509V1IssuerName as String] as? [String: Any],
+              let parts = issuer[kSecPropertyKeyValue as String] as? [[String: Any]] else { return nil }
+        return parts.first { ($0[kSecPropertyKeyLabel as String] as? String) == (kSecOIDCommonName as String) }?[kSecPropertyKeyValue as String] as? String
+    }
+
+    static func enable() throws {
+        guard let (identity, cn) = cardIdentity() else { throw Failure.noCard }
+        let filter = try JSONSerialization.data(withJSONObject: ["pattern": "https://[*.]eid.gov.rs", "filter": ["ISSUER": ["CN": cn]]])
+        let rule = String(decoding: filter, as: UTF8.self)
+        for app in chromium {
+            CFPreferencesSetAppValue(key, [rule] as CFArray, app as CFString)
+            CFPreferencesAppSynchronize(app as CFString)
+        }
+        for name in safariNames { SecIdentitySetPreferred(identity, name as CFString, nil) }
+    }
+
+    static func disable() {
+        for app in chromium {
+            CFPreferencesSetAppValue(key, nil, app as CFString)
+            CFPreferencesAppSynchronize(app as CFString)
+        }
+        for name in safariNames { SecIdentitySetPreferred(nil, name as CFString, nil) }
+    }
+}
