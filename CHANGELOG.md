@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.5.0 (2026-11-30)
+
+- Deo za ažuriranje je zakačen na dno leve strane i uvek je iste visine: status u prvom redu, dugme u drugom.
+- Kada se kartica izvadi ili se čitač isključi, desni deo se prazni i prikazuje uputstvo za ubacivanje kartice. Očitani dokumenti ostaju u listi „Očitano“ levo.
+
 ## v2.4.0 (2026-11-30)
 
 - Ažuriranje bez lozinke: aplikacija pripada korisniku, pa „Ažuriraj“ i komanda iz Terminala menjaju aplikaciju bez lozinke kad je Firefox već podešen. Lozinka se traži samo za prvo podešavanje Firefox-a ili novi modul.

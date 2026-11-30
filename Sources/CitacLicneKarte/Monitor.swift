@@ -63,8 +63,9 @@ final class CardMonitor: ObservableObject {
 
     private func slotChanged(_ st: TKSmartCardSlot.State) {
         switch st {
-        case .missing: state = .noReader
-        case .empty: state = .waitingForCard
+        // Card or reader removed: clear the right side, the read list stays in the sidebar
+        case .missing: current = nil; state = .noReader
+        case .empty: current = nil; state = .waitingForCard
         case .probing: state = .reading(.detect)
         case .muteCard: state = .unreadableCard
         case .validCard: readNow()

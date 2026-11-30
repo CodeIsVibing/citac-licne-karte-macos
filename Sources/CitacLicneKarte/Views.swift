@@ -38,8 +38,11 @@ struct RootView: View {
                         .tag(Route.firefox)
                     Label("Promena PIN-a", systemImage: "key").tag(Route.pin)
                 }
-                Section("Aplikacija") {
-                    UpdateFooter().padding(.vertical, 4).selectionDisabled()
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) {
+                    Divider()
+                    UpdateFooter().padding(.horizontal, 14).padding(.vertical, 10)
                 }
             }
             .navigationSplitViewColumnWidth(min: 220, ideal: 240)
@@ -79,58 +82,55 @@ struct StatusDot: View {
     }
 }
 
+/// Pinned to the bottom of the sidebar. Always two lines high, whatever the state,
+/// so the sidebar never has to grow (a taller footer slid under the window edge).
 struct UpdateFooter: View {
     @EnvironmentObject var updater: Updater
     @State private var showNotes = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            switch updater.state {
-            case .available(let v, let notes):
-                Label("Nova verzija \(v)", systemImage: "arrow.down.circle.fill")
-                    .font(.callout.weight(.semibold)).foregroundStyle(.blue)
-                HStack(spacing: 8) {
-                    Button("Ažuriraj") { Task { await updater.update() } }
-                        .buttonStyle(.borderedProminent).controlSize(.small)
-                    if !notes.isEmpty {
-                        Button("Šta je novo") { showNotes = true }
-                            .buttonStyle(.link).controlSize(.small)
-                            .popover(isPresented: $showNotes, arrowEdge: .trailing) { ReleaseNotes(version: v, notes: notes) }
-                    }
-                }
-                Text("Traži lozinku Mac-a.").font(.caption).foregroundStyle(.secondary)
-            case .updating:
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("Instaliram novu verziju…").font(.callout)
-                }
-            case .checking:
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("Proveravam na GitHub-u…").font(.callout).foregroundStyle(.secondary)
-                }
-            case .upToDate:
-                Label("Imate najnoviju verziju", systemImage: "checkmark.circle.fill")
-                    .font(.callout).foregroundStyle(.green)
-                checkButton
-            case .failed(let msg):
-                Label(msg, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-                checkButton
-            case .idle:
-                checkButton
-            }
-            Text("Verzija \(Repo.version)").font(.caption).foregroundStyle(.tertiary)
+        VStack(alignment: .leading, spacing: 7) {
+            status.font(.caption).lineLimit(1)
+            actions.controlSize(.small)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .animation(.easeOut(duration: 0.2), value: updater.state)
+        .frame(maxWidth: .infinity, minHeight: 46, maxHeight: 46, alignment: .leading)
+        .help("Verzija \(Repo.version)")
     }
 
-    private var checkButton: some View {
-        Button { Task { await updater.check(manual: true) } } label: {
-            Label("Proveri ažuriranja", systemImage: "arrow.triangle.2.circlepath")
+    @ViewBuilder private var status: some View {
+        switch updater.state {
+        case .idle:
+            Text("Verzija \(Repo.version)").foregroundStyle(.secondary)
+        case .checking:
+            HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("Proveravam na GitHub-u…") }.foregroundStyle(.secondary)
+        case .upToDate:
+            Label("Najnovija verzija (\(Repo.version))", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+        case .available(let v, _):
+            Label("Nova verzija \(v)", systemImage: "arrow.down.circle.fill").fontWeight(.semibold).foregroundStyle(.blue)
+        case .updating:
+            HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("Instaliram novu verziju…") }
+        case .failed(let msg):
+            Label("Provera nije uspela", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).help(msg)
         }
-        .buttonStyle(.bordered).controlSize(.small)
+    }
+
+    @ViewBuilder private var actions: some View {
+        switch updater.state {
+        case .available(let v, let notes):
+            HStack(spacing: 8) {
+                Button("Ažuriraj") { Task { await updater.update() } }.buttonStyle(.borderedProminent)
+                if !notes.isEmpty {
+                    Button("Šta je novo") { showNotes = true }.buttonStyle(.link)
+                        .popover(isPresented: $showNotes, arrowEdge: .trailing) { ReleaseNotes(version: v, notes: notes) }
+                }
+            }
+        case .updating, .checking:
+            Button("Proveri ažuriranja") {}.buttonStyle(.bordered).disabled(true)
+        default:
+            Button { Task { await updater.check(manual: true) } } label: {
+                Label("Proveri ažuriranja", systemImage: "arrow.triangle.2.circlepath")
+            }.buttonStyle(.bordered)
+        }
     }
 }
 
@@ -183,9 +183,6 @@ struct LiveView: View {
             switch monitor.state {
             case .read:
                 if let d = monitor.current { DocumentView(doc: d, fromHistory: false) }
-            case .waitingForCard where monitor.current != nil:
-                DocumentView(doc: monitor.current!, fromHistory: false,
-                             banner: "Kartica je izvađena. Ubacite sledeću karticu za novo čitanje.")
             case .noReader:
                 Prompt(symbol: "cable.connector.horizontal", tint: .secondary,
                        title: "Priključite čitač kartica",
@@ -275,7 +272,6 @@ struct ReadingProgress: View {
 struct DocumentView: View {
     let doc: CardDocument
     let fromHistory: Bool
-    var banner: String? = nil
     @EnvironmentObject var monitor: CardMonitor
     @AppStorage("cyrillicPrint") private var cyrillic = true
     @State private var copied: String?
@@ -283,12 +279,6 @@ struct DocumentView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                if let banner {
-                    Label(banner, systemImage: "info.circle")
-                        .font(.callout).foregroundStyle(.secondary)
-                        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary.opacity(0.5)))
-                }
                 header
                 actions
                 if doc.kind == .medical { medicalNote }
