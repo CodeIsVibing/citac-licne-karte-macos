@@ -152,16 +152,10 @@ final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelegate {
 
     func tokenSession(_ session: TKTokenSession, beginAuthFor operation: TKTokenOperation,
                       constraint: Any) throws -> TKTokenAuthOperation {
-        let op = TKTokenSmartCardPINAuthOperation()
+        let op = PINAuth()
         op.pinFormat.charset = .numeric
-        op.pinFormat.encoding = .ascii
         op.pinFormat.minPINLength = 4
         op.pinFormat.maxPINLength = 8
-        op.pinFormat.pinBlockByteLength = 8
-        op.pinFormat.pinJustification = .left
-        // VERIFY, PIN padded with zeros to 8 bytes
-        op.apduTemplate = Data([0x00, 0x20, 0x00, 0x80, 0x08] + [UInt8](repeating: 0, count: 8))
-        op.pinByteOffset = 5
         op.smartCard = smartCard
         return op
     }
@@ -177,13 +171,46 @@ final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelegate {
             // MSE SET: plain RSA (algorithm 0) with this private key
             let (mse, _) = try smartCard.send(ins: 0x22, p1: 0x41, p2: 0xB6,
                                               data: Data([0x80, 0x01, 0x00, 0x84, 0x02, key[key.startIndex], key[key.startIndex + 1]]), le: nil)
-            if mse == 0x6982 { throw TKError(.authenticationNeeded) }
-            guard CardEdge.ok(mse) else { log.error("MSE \(String(format: "%04X", mse), privacy: .public)"); throw TKError(.corruptedData) }
+            // Not logged in, or another app (e.g. the ID reader) selected a different applet:
+            // ask for the PIN again, PINAuth reselects the PKCS#15 applet first.
+            guard CardEdge.ok(mse) else {
+                log.notice("MSE \(String(format: "%04X", mse), privacy: .public), asking for PIN")
+                throw TKError(.authenticationNeeded)
+            }
             // PSO COMPUTE DIGITAL SIGNATURE: first byte of the block goes in P2, the rest in the body
             let (sw, sig) = try smartCard.send(ins: 0x2A, p1: 0x9E, p2: block[0], data: Data(block[1...]), le: 256)
             if sw == 0x6982 { throw TKError(.authenticationNeeded) }
             guard CardEdge.ok(sw), !sig.isEmpty else { log.error("PSO \(String(format: "%04X", sw), privacy: .public)"); throw TKError(.corruptedData) }
             return sig
+        }
+    }
+}
+
+// MARK: - PIN
+
+/// Sends VERIFY itself, after selecting the PKCS#15 applet. Another app may have selected
+/// the ID data applet in between, and VERIFY sent there still uses up a PIN try.
+/// Never sends a PIN when the card has one try or none left: the last try stays with the user.
+final class PINAuth: TKTokenSmartCardPINAuthOperation {
+    override func finish() throws {
+        guard let pin, let card = smartCard,
+              (4...8).contains(pin.count), pin.allSatisfy({ $0.isASCII && $0.isNumber }) else {
+            throw TKError(.authenticationFailed)
+        }
+        try card.withSession {
+            try CardEdge.selectApp(card)
+            // VERIFY without data only reports the counter (63Cx), it never uses up a try.
+            let (counter, _) = try card.send(ins: 0x20, p1: 0x00, p2: 0x80, data: nil, le: nil)
+            if counter == 0x6983 || counter == 0x63C0 || counter == 0x63C1 {
+                log.error("PIN not sent, tries left: \(String(format: "%04X", counter), privacy: .public)")
+                throw TKError(.authenticationFailed)
+            }
+            let block = Array((Array(pin.utf8) + [UInt8](repeating: 0, count: 8)).prefix(8))
+            let (sw, _) = try card.send(ins: 0x20, p1: 0x00, p2: 0x80, data: Data(block), le: nil)
+            guard CardEdge.ok(sw) else {
+                log.error("VERIFY \(String(format: "%04X", sw), privacy: .public)")
+                throw TKError(.authenticationFailed)
+            }
         }
     }
 }

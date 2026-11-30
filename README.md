@@ -38,6 +38,8 @@ MUP ne izdaje softver za lične karte za macOS. Aplikacija zato donosi dva puta 
 - **Safari, Chrome i Brave** (od verzije 2.1.0): aplikacija instalira sistemski drajver za srpsku ličnu kartu. Kada portal zatraži sertifikat, izaberite sertifikat sa lične karte. macOS onda prikazuje svoj prozor za PIN.
 - **Firefox**: instalacija dodaje modul srb-id-pkcs11 u Firefox.
 
+Zaštita PIN-a: drajver ne šalje PIN kartici kada joj je ostao jedan pokušaj ili nijedan. Ako vas Safari odbije posle pogrešnog PIN-a, prijavite se jednom u Firefox-u sa tačnim PIN-om. Tačan PIN vraća brojač na 3.
+
 Posle instalacije izvadite ličnu kartu i ubacite je ponovo, da je macOS prepozna preko novog drajvera. U aplikaciji, u delu **Prijava na eUpravu**, vidite stanje oba puta i dugmad koja otvaraju portale.
 
 ## Zašto Terminal

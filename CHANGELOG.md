@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.1.1 (2026-11-30)
+
+- Ispravka važna za bezbednost PIN-a: drajver za Safari, Chrome i Brave sada pre slanja PIN-a sam bira aplikaciju za potpis na kartici. U v2.1.0 je PIN mogao da ode dok je na kartici bila izabrana aplikacija sa ličnim podacima (na primer posle čitanja u aplikaciji), pa ga je kartica odbijala i trošila pokušaj.
+- Drajver nikad ne šalje PIN kada je kartici ostao jedan pokušaj ili nijedan. Poslednji pokušaj uvek ostaje korisniku, za Firefox ili za promenu PIN-a u aplikaciji.
+- Kada izbor aplikacije na kartici nije više važeći, drajver ponovo traži PIN, umesto da prijavi grešku.
+
 ## v2.1.0 (2026-11-29)
 
 - Prijava ličnom kartom u Safari-ju, Chrome-u i Brave-u: aplikacija sada nosi sistemski drajver za karticu (CryptoTokenKit ekstenzija, ad-hoc potpis, bez Apple Developer naloga).

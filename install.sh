@@ -5,8 +5,8 @@
 # Usage: curl -fsSL https://raw.githubusercontent.com/CodeIsVibing/citac-licne-karte-macos/main/install.sh | bash
 set -euo pipefail
 
-APP_VERSION="2.1.0"
-APP_SHA="1675ce705f0f94e590295198ceda33f1a7a2b4d84bd62b5ad2685a83b05d7668"
+APP_VERSION="2.1.1"
+APP_SHA="905823614b658b16f3cd0e8986866a76895bca99eeb9bbb4ec965489b4dd0972"
 REPO="CodeIsVibing/citac-licne-karte-macos"
 ZIP_URL="https://github.com/$REPO/releases/download/v$APP_VERSION/Citac-licne-karte-$APP_VERSION.zip"
 APP_NAME="Čitač lične karte.app"
@@ -45,6 +45,7 @@ sudo /bin/bash "$APP_PATH/Contents/Resources/setup-firefox.sh"
 if [ "$(id -u)" != "0" ]; then
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP_PATH" || true
   pluginkit -a "$APP_PATH/Contents/PlugIns/CitacToken.appex" || true
+  pluginkit -e use -i rs.codeisvibing.citac-licne-karte.token || true
 fi
 
 say "Gotovo."
