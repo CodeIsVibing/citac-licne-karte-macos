@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum Route: Hashable {
-    case live, firefox, pin
+    case live, firefox, pin, signature
     case doc(UUID)
 }
 
@@ -19,7 +19,7 @@ struct RootView: View {
             List(selection: $monitor.route) {
                 Section {
                     Label { Text("Čitač") } icon: { StatusDot(color: monitor.state.color) }
-                        .tag(Route.live)
+                        .hoverRow().tag(Route.live)
                 }
                 if !monitor.history.isEmpty {
                     let shown = monitor.history.filter { $0.matches(query) }
@@ -31,14 +31,15 @@ struct RootView: View {
                                     Text(d.kind.rawValue).font(.caption).foregroundStyle(.secondary)
                                 }
                             } icon: { Image(systemName: d.kind.symbol) }
-                            .tag(Route.doc(d.id))
+                            .hoverRow().tag(Route.doc(d.id))
                         }
                     }
                 }
                 Section("Alati") {
                     Label("Prijava na eUpravu", systemImage: firefox.systemDriver || firefox.ready ? "checkmark.seal" : "exclamationmark.triangle")
-                        .tag(Route.firefox)
-                    Label("Promena PIN-a", systemImage: "key").tag(Route.pin)
+                        .hoverRow().tag(Route.firefox)
+                    Label("Elektronski potpis", systemImage: "signature").hoverRow().tag(Route.signature)
+                    Label("Promena PIN-a", systemImage: "key").hoverRow().tag(Route.pin)
                 }
             }
             .searchable(text: $query, placement: .sidebar, prompt: "Pretraži očitane")
@@ -55,6 +56,7 @@ struct RootView: View {
                 case .live: LiveView()
                 case .firefox: FirefoxView(status: $firefox)
                 case .pin: PinView()
+                case .signature: SignatureView()
                 case .doc(let id):
                     if let d = monitor.history.first(where: { $0.id == id }) { DocumentView(doc: d, fromHistory: true) }
                     else { LiveView() }
@@ -64,6 +66,7 @@ struct RootView: View {
         }
         .task {
             if CommandLine.arguments.contains("--show-login") { monitor.route = .firefox }  // screenshots
+            if CommandLine.arguments.contains("--show-signature") { monitor.route = .signature }
             await updater.checkIfStale()
             // --auto-update: runs the same update as the Ažuriraj button (used to test updates)
             if CommandLine.arguments.contains("--auto-update"), case .available = updater.state {
@@ -777,4 +780,83 @@ extension Color {
     /// Blue from the app icon. Primary buttons use it instead of the system accent,
     /// so "Štampaj" never turns red on Macs with a red accent color.
     static let brand = Color(red: 0.16, green: 0.43, blue: 0.93)
+}
+
+// MARK: - Sidebar hover
+
+/// Soft highlight behind a sidebar row while the pointer is over it (0.3 s ease).
+struct HoverRow: ViewModifier {
+    @State private var hover = false
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .background(
+                RoundedRectangle(cornerRadius: 7)
+                    .fill(Color.primary.opacity(hover ? 0.07 : 0))
+                    .padding(.horizontal, -8).padding(.vertical, -4)
+            )
+            .onHover { hover = $0 }
+            .animation(.easeOut(duration: 0.3), value: hover)
+    }
+}
+
+extension View {
+    func hoverRow() -> some View { modifier(HoverRow()) }
+}
+
+// MARK: - Electronic signature (state cloud signature)
+
+/// Guides the user to the free qualified cloud signature of the eID portal. Login there
+/// works with the ID card through this app, or with the ConsentID mobile app.
+struct SignatureView: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Elektronski potpis").font(.system(size: 26, weight: .semibold)).tracking(-0.3)
+                    Text("Država besplatno daje kvalifikovani elektronski potpis u oblaku. Njime potpisujete dokumente bez dodatnog čitača ili kartice, a potpis ima istu pravnu snagu kao svojeručni.")
+                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+
+                HStack(spacing: 10) {
+                    Button { NSWorkspace.shared.open(URL(string: "https://cloud.eid.gov.rs/")!) } label: {
+                        Label("Otvori potpis u oblaku", systemImage: "signature")
+                    }
+                    .buttonStyle(SoftButtonStyle(prominent: true))
+                    Button("Saznajte više") { NSWorkspace.shared.open(URL(string: "https://cloud.eid.gov.rs/ca")!) }
+                        .buttonStyle(SoftButtonStyle())
+                }
+
+                steps("Prvi put (jednom)", [
+                    "Napravite nalog na eid.gov.rs, ako ga nemate. Prijava ide ličnom kartom, preko ove aplikacije.",
+                    "Na telefonu aktivirajte aplikaciju ConsentID, kako eid.gov.rs uputi.",
+                    "Na cloud.eid.gov.rs aktivirajte kvalifikovani elektronski sertifikat u oblaku.",
+                ])
+                steps("Potpisivanje", [
+                    "Kliknite „Otvori potpis u oblaku“ i prijavite se ličnom kartom ili aplikacijom ConsentID.",
+                    "Izaberite dokument i potpišite ga po uputstvu na portalu.",
+                    "Sačuvajte potpisan dokument i pošaljite ga kome treba.",
+                ])
+
+                Label("Potpis u oblaku radi bez obzira na to koju ličnu kartu imate, i kada na kartici postoji samo sertifikat za prijavu.",
+                      systemImage: "info.circle")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(28).frame(maxWidth: 720, alignment: .leading).frame(maxWidth: .infinity)
+        }
+    }
+
+    private func steps(_ title: String, _ items: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline)
+            ForEach(Array(items.enumerated()), id: \.offset) { i, s in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text("\(i + 1)").font(.callout.weight(.semibold).monospacedDigit())
+                        .frame(width: 22, height: 22).background(Circle().fill(.quaternary))
+                    Text(s).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
 }

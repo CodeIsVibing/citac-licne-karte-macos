@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.8.0 (2026-11-30)
+
+- Nov ekran „Elektronski potpis“: vodi kroz besplatan kvalifikovani potpis u oblaku (cloud.eid.gov.rs), uz korake za prvo podešavanje i za potpisivanje. Prijava tamo radi ličnom kartom preko aplikacije ili aplikacijom ConsentID.
+- Stavke u levoj traci imaju meko isticanje na prelazu mišem.
+
 ## v2.7.0 (2026-11-30)
 
 - Ekran „Prijava ličnom kartom“ prerađen: prijava radi u svakom pregledaču, a Firefox je opcioni deo. Portali (eUprava, ePorezi, eFaktura, eID) se otvaraju u podrazumevanom pregledaču.
