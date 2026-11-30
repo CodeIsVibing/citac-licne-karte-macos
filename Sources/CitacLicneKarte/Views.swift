@@ -11,9 +11,10 @@ struct RootView: View {
     @EnvironmentObject var monitor: CardMonitor
     @EnvironmentObject var updater: Updater
     @State private var firefox = FirefoxStatus.check()
+    @State private var columns = NavigationSplitViewVisibility.all
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             List(selection: $monitor.route) {
                 Section {
                     Label { Text("Čitač") } icon: { StatusDot(color: monitor.state.color) }
@@ -37,9 +38,11 @@ struct RootView: View {
                         .tag(Route.firefox)
                     Label("Promena PIN-a", systemImage: "key").tag(Route.pin)
                 }
+                Section("Aplikacija") {
+                    UpdateFooter().padding(.vertical, 4).selectionDisabled()
+                }
             }
-            .navigationSplitViewColumnWidth(min: 210, ideal: 230)
-            .safeAreaInset(edge: .bottom) { UpdateFooter().padding(12) }
+            .navigationSplitViewColumnWidth(min: 220, ideal: 240)
         } detail: {
             Group {
                 switch monitor.route ?? .live {
@@ -53,9 +56,10 @@ struct RootView: View {
             }
             .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
         }
-        .task { await updater.check() }
+        .task { await updater.checkIfStale() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             firefox = FirefoxStatus.check()
+            Task { await updater.checkIfStale() }
         }
     }
 }
@@ -71,18 +75,72 @@ struct StatusDot: View {
 
 struct UpdateFooter: View {
     @EnvironmentObject var updater: Updater
+    @State private var showNotes = false
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if let v = updater.latest {
-                Text("Dostupna je verzija \(v)").font(.callout.weight(.medium))
-                Button(updater.updating ? "Ažuriram…" : "Ažuriraj") { Task { await updater.update() } }
-                    .buttonStyle(.borderedProminent).controlSize(.small).disabled(updater.updating)
-                if let e = updater.error { Text(e).font(.caption).foregroundStyle(.red) }
-            } else {
-                Text("Verzija \(Repo.version)").font(.caption).foregroundStyle(.tertiary)
+        VStack(alignment: .leading, spacing: 8) {
+            switch updater.state {
+            case .available(let v, let notes):
+                Label("Nova verzija \(v)", systemImage: "arrow.down.circle.fill")
+                    .font(.callout.weight(.semibold)).foregroundStyle(.blue)
+                HStack(spacing: 8) {
+                    Button("Ažuriraj") { Task { await updater.update() } }
+                        .buttonStyle(.borderedProminent).controlSize(.small)
+                    if !notes.isEmpty {
+                        Button("Šta je novo") { showNotes = true }
+                            .buttonStyle(.link).controlSize(.small)
+                            .popover(isPresented: $showNotes, arrowEdge: .trailing) { ReleaseNotes(version: v, notes: notes) }
+                    }
+                }
+                Text("Traži lozinku Mac-a.").font(.caption).foregroundStyle(.secondary)
+            case .updating:
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Instaliram novu verziju…").font(.callout)
+                }
+            case .checking:
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Proveravam na GitHub-u…").font(.callout).foregroundStyle(.secondary)
+                }
+            case .upToDate:
+                Label("Imate najnoviju verziju", systemImage: "checkmark.circle.fill")
+                    .font(.callout).foregroundStyle(.green)
+                checkButton
+            case .failed(let msg):
+                Label(msg, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                checkButton
+            case .idle:
+                checkButton
             }
+            Text("Verzija \(Repo.version)").font(.caption).foregroundStyle(.tertiary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(.easeOut(duration: 0.2), value: updater.state)
+    }
+
+    private var checkButton: some View {
+        Button { Task { await updater.check(manual: true) } } label: {
+            Label("Proveri ažuriranja", systemImage: "arrow.triangle.2.circlepath")
+        }
+        .buttonStyle(.bordered).controlSize(.small)
+    }
+}
+
+struct ReleaseNotes: View {
+    let version: String
+    let notes: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Šta je novo u verziji \(version)").font(.headline)
+            ScrollView {
+                Text((try? AttributedString(markdown: notes, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(notes))
+                    .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+            }
+            .frame(maxHeight: 260)
+        }
+        .padding(16).frame(width: 340)
     }
 }
 

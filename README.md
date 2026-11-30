@@ -29,7 +29,7 @@ Potreban je macOS 14 (Sonoma) ili noviji, na Apple Silicon ili Intel Mac-u.
 - **Upozorenje za istek:** narandžasto kada dokument ističe za manje od 60 dana, crveno kada je istekao.
 - **Prijava na eUpravu i eFakturu** u Safari-ju, Chrome-u, Brave-u i Firefox-u.
 - **Promena PIN-a** lične karte, uz prikaz broja preostalih pokušaja.
-- **Ažuriranje:** aplikacija javlja kada izađe nova verzija i instalira je jednim klikom.
+- **Ažuriranje:** dugme „Proveri ažuriranja“ u bočnoj traci i u meniju. Kada izađe nova verzija, aplikacija je instalira jednim klikom sa GitHub-a.
 
 ## Prijava na eUpravu i eFakturu
 

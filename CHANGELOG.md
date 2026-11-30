@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.2.0 (2026-11-30)
+
+- Dugme „Proveri ažuriranja“ je stalno vidljivo u bočnoj traci (sekcija „Aplikacija“), a stavka „Proveri ažuriranja…“ je i u meniju aplikacije.
+- Provera nove verzije na GitHub-u prikazuje stanje: provera u toku, najnovija verzija, nova verzija, greška bez interneta.
+- Kada postoji nova verzija: dugme „Ažuriraj“ i „Šta je novo“ sa beleškama iz GitHub release-a.
+- Automatska provera pri pokretanju i kada se aplikacija vrati u prvi plan posle 6 sati.
+- Ispravka: ažuriranje iz aplikacije više ne gasi aplikaciju pre ponovnog otvaranja.
+- Bočna traka je uvek otvorena pri pokretanju.
+
 ## v2.1.1 (2026-11-30)
 
 - Ispravka važna za bezbednost PIN-a: drajver za Safari, Chrome i Brave sada pre slanja PIN-a sam bira aplikaciju za potpis na kartici. U v2.1.0 je PIN mogao da ode dok je na kartici bila izabrana aplikacija sa ličnim podacima (na primer posle čitanja u aplikaciji), pa ga je kartica odbijala i trošila pokušaj.

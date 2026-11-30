@@ -90,26 +90,57 @@ enum FirefoxSetup {
 
 // MARK: - Updates
 
+enum UpdateState: Equatable {
+    case idle
+    case checking
+    case upToDate
+    case available(version: String, notes: String)
+    case updating
+    case failed(String)
+}
+
+/// Checks the latest GitHub release and installs it by re-running the GitHub installer.
 @MainActor
 final class Updater: ObservableObject {
-    @Published var latest: String?
-    @Published var updating = false
-    @Published var error: String?
+    @Published var state: UpdateState = .idle
+    private var lastCheck: Date?
 
-    func check() async {
-        guard Repo.version != "dev",
-              let url = URL(string: "https://api.github.com/repos/\(Repo.slug)/releases/latest"),
-              let (data, _) = try? await URLSession.shared.data(from: url),
-              let tag = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["tag_name"] as? String
-        else { return }
-        let v = tag.trimmingCharacters(in: CharacterSet(charactersIn: "v"))
-        if v.compare(Repo.version, options: .numeric) == .orderedDescending { latest = v }
+    /// Automatic check: at launch and when the app comes back after 6 hours. Stays quiet on errors.
+    func checkIfStale() async {
+        if let lastCheck, Date().timeIntervalSince(lastCheck) < 6 * 3600 { return }
+        await check(manual: false)
     }
 
-    /// Re-runs the GitHub installer, then relaunches the new copy.
+    func check(manual: Bool) async {
+        if case .updating = state { return }
+        guard Repo.version != "dev" else {
+            if manual { state = .failed("Razvojna verzija se ne ažurira preko GitHub-a.") }
+            return
+        }
+        state = .checking
+        var req = URLRequest(url: URL(string: "https://api.github.com/repos/\(Repo.slug)/releases/latest")!, timeoutInterval: 15)
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        req.setValue("citac-licne-karte/\(Repo.version)", forHTTPHeaderField: "User-Agent")
+        guard let (data, rsp) = try? await URLSession.shared.data(for: req),
+              (rsp as? HTTPURLResponse)?.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let tag = json["tag_name"] as? String else {
+            state = manual ? .failed("Provera nije uspela. Proverite internet vezu i pokušajte ponovo.") : .idle
+            return
+        }
+        lastCheck = Date()
+        let v = tag.trimmingCharacters(in: CharacterSet(charactersIn: "v"))
+        if v.compare(Repo.version, options: .numeric) == .orderedDescending {
+            state = .available(version: v, notes: (json["body"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+        } else {
+            state = manual ? .upToDate : .idle
+        }
+    }
+
+    /// Re-runs the GitHub installer as administrator, then opens the new copy.
     func update() async {
-        updating = true
-        defer { updating = false }
+        let previous = state
+        state = .updating
         let result = await Admin.run("export CITAC_NO_OPEN=1; " + Repo.installCommand,
                                      prompt: "Čitač lične karte instalira novu verziju sa GitHub-a.")
         switch result {
@@ -119,8 +150,10 @@ final class Updater: ObservableObject {
             p.arguments = ["-c", "sleep 1; open " + Admin.shellQuote(Bundle.main.bundlePath)]
             try? p.run()
             NSApp.terminate(nil)
+        case .failure(AdminError.cancelled):
+            state = previous
         case .failure(let e):
-            error = e.localizedDescription
+            state = .failed(e.localizedDescription)
         }
     }
 }

@@ -30,6 +30,7 @@ struct CitacApp: App {
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button("O aplikaciji Čitač lične karte") { About.show() }
+                Button("Proveri ažuriranja…") { Task { await updater.check(manual: true) } }
             }
             CommandGroup(replacing: .newItem) {}
             CommandGroup(after: .importExport) {

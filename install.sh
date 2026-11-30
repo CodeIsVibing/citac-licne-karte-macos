@@ -5,8 +5,8 @@
 # Usage: curl -fsSL https://raw.githubusercontent.com/CodeIsVibing/citac-licne-karte-macos/main/install.sh | bash
 set -euo pipefail
 
-APP_VERSION="2.1.1"
-APP_SHA="905823614b658b16f3cd0e8986866a76895bca99eeb9bbb4ec965489b4dd0972"
+APP_VERSION="2.2.0"
+APP_SHA="7d71e4b220af1d7cb8d2dad8c01a2828d4950492fa1befb1cff6ea41c72b260c"
 REPO="CodeIsVibing/citac-licne-karte-macos"
 ZIP_URL="https://github.com/$REPO/releases/download/v$APP_VERSION/Citac-licne-karte-$APP_VERSION.zip"
 APP_NAME="Čitač lične karte.app"
@@ -34,7 +34,8 @@ ditto -x -k "$TMP/app.zip" "$TMP/unzipped"
 codesign --verify --deep --strict "$TMP/unzipped/$APP_NAME" || fail "Aplikacija je ostecena. Nista nije instalirano."
 
 say "2/3 Instaliram u Applications..."
-pkill -x CitacLicneKarte 2>/dev/null || true
+# The app updates itself with CITAC_NO_OPEN set and relaunches on its own
+[ -n "${CITAC_NO_OPEN:-}" ] || pkill -x CitacLicneKarte 2>/dev/null || true
 sudo rm -rf "$APP_PATH"
 sudo ditto "$TMP/unzipped/$APP_NAME" "$APP_PATH"
 
