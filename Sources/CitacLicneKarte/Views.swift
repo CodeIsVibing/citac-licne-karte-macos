@@ -56,7 +56,13 @@ struct RootView: View {
             }
             .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
         }
-        .task { await updater.checkIfStale() }
+        .task {
+            await updater.checkIfStale()
+            // --auto-update: runs the same update as the Ažuriraj button (used to test updates)
+            if CommandLine.arguments.contains("--auto-update"), case .available = updater.state {
+                await updater.update()
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             firefox = FirefoxStatus.check()
             Task { await updater.checkIfStale() }

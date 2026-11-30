@@ -81,7 +81,8 @@ macOS 26, Apple Silicon:
 ```bash
 swift build && .build/debug/CitacLicneKarte --self-test   # provera čitanja na virtuelnoj kartici
 .build/debug/CitacLicneKarte --demo                       # izmišljeni podaci, za snimke ekrana
-./build.sh 2.0.0                                          # universal .app i zip za GitHub release
+./build.sh 2.4.0                                          # universal .app i zip za GitHub release
+./deploy-local.sh                                         # instalira dist/ build u /Applications i ponovo ga otvara
 ```
 
 Posle `build.sh` upišite novi SHA-256 i verziju u `install.sh`, pa napravite GitHub release sa zip fajlom.

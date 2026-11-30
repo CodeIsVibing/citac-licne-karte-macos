@@ -137,24 +137,50 @@ final class Updater: ObservableObject {
         }
     }
 
-    /// Re-runs the GitHub installer as administrator, then opens the new copy.
+    /// Re-runs the GitHub installer as this user (no password when the app is user-owned and
+    /// Firefox is already set up). The installer exits with 3 when it needs administrator
+    /// rights; then it runs again behind the macOS password dialog. Opens the new copy after.
     func update() async {
         let previous = state
         state = .updating
-        let result = await Admin.run("export CITAC_NO_OPEN=1; " + Repo.installCommand,
-                                     prompt: "Čitač lične karte instalira novu verziju sa GitHub-a.")
-        switch result {
-        case .success:
-            let p = Process()
-            p.executableURL = URL(fileURLWithPath: "/bin/sh")
-            p.arguments = ["-c", "sleep 1; open " + Admin.shellQuote(Bundle.main.bundlePath)]
-            try? p.run()
-            NSApp.terminate(nil)
-        case .failure(AdminError.cancelled):
-            state = previous
-        case .failure(let e):
-            state = .failed(e.localizedDescription)
+        let command = "set -o pipefail; export CITAC_NO_OPEN=1; " + Repo.installCommand
+        let (code, output) = await Self.runAsUser(command)
+        if code == 0 { relaunch(); return }
+        guard code == 3 else {
+            state = .failed("Ažuriranje nije uspelo: " + (output.split(separator: "\n").last.map(String.init) ?? "greška \(code)"))
+            return
         }
+        switch await Admin.run(command, prompt: "Čitač lične karte instalira novu verziju sa GitHub-a.") {
+        case .success: relaunch()
+        case .failure(AdminError.cancelled): state = previous
+        case .failure(let e): state = .failed(e.localizedDescription)
+        }
+    }
+
+    private func relaunch() {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "sleep 1; open " + Admin.shellQuote(Bundle.main.bundlePath)]
+        try? p.run()
+        NSApp.terminate(nil)
+    }
+
+    private static func runAsUser(_ command: String) async -> (Int32, String) {
+        await Task.detached {
+            let p = Process(), pipe = Pipe()
+            p.executableURL = URL(fileURLWithPath: "/bin/bash")
+            p.arguments = ["-c", command]
+            p.standardOutput = pipe
+            p.standardError = pipe
+            p.standardInput = FileHandle.nullDevice
+            do { try p.run() } catch { return (-1, error.localizedDescription) }
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            let text = String(decoding: data, as: UTF8.self)
+                .replacingOccurrences(of: "\u{1B}\\[[0-9;]*m", with: "", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return (p.terminationStatus, text)
+        }.value
     }
 }
 

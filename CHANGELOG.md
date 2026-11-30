@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.4.0 (2026-11-30)
+
+- Ažuriranje bez lozinke: aplikacija pripada korisniku, pa „Ažuriraj“ i komanda iz Terminala menjaju aplikaciju bez lozinke kad je Firefox već podešen. Lozinka se traži samo za prvo podešavanje Firefox-a ili novi modul.
+- Kada je lozinka potrebna, „Ažuriraj“ prikazuje macOS prozor za lozinku i nastavlja.
+- `install.sh` posle instalacije kao administrator vraća vlasništvo nad aplikacijom korisniku.
+- Ispravka: ako preuzimanje sa GitHub-a ne uspe, ažuriranje to prijavljuje umesto da tiho ponovo otvori staru verziju.
+- Za razvoj: `deploy-local.sh` instalira novi build na ovaj Mac, a `--auto-update` pokreće isto ažuriranje kao dugme.
+
 ## v2.3.0 (2026-11-30)
 
 - Čitanje saobraćajne dozvole sa čipom: registarska oznaka, vlasnik, korisnik, podaci o vozilu (marka, model, šasija, motor, mase, gorivo, mesta) i rok važenja. Štampa, PDF i CSV rade kao za ličnu kartu.
