@@ -258,13 +258,17 @@ struct LiveView: View {
                 Prompt(symbol: "exclamationmark.triangle", tint: .orange,
                        title: "Kartica ne odgovara",
                        text: "Izvadite karticu, proverite da je okrenuta čipom prema čitaču i ubacite je ponovo.",
-                       secondary: ("Pošalji izveštaj", report))
+                       footnote: autoNote, secondary: ("Pošalji izveštaj", report))
             case .failed(let msg):
-                Prompt(symbol: "xmark.octagon", tint: .red, title: "Čitanje nije uspelo", text: msg,
+                Prompt(symbol: "xmark.octagon", tint: .red, title: "Čitanje nije uspelo", text: msg, footnote: autoNote,
                        action: ("Pokušaj ponovo", { monitor.readNow() }), secondary: ("Pošalji izveštaj", report))
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: monitor.state)
+    }
+
+    private var autoNote: String? {
+        Support.autoReportOn ? "Kada kartica ili čitač nisu prepoznati, tehnički podaci se šalju automatski, bez ličnih podataka, da bismo dodali podršku." : nil
     }
 
     /// Opens the contact form as a reader/card report; technical data is attached when sending.

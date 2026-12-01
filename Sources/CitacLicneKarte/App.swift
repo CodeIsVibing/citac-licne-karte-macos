@@ -10,6 +10,7 @@ struct CitacApp: App {
     @AppStorage("openOnCardInsert") private var openOnCardInsert = true
     @AppStorage(Script.key) private var cyrillic = false
     @AppStorage(Output.autoPrintKey) private var autoPrint = false
+    @AppStorage(Support.autoReportKey) private var autoReport = true
 
     init() {
         if CommandLine.arguments.contains("--self-test") { SelfTest.run() }
@@ -65,6 +66,7 @@ struct CitacApp: App {
                 .disabled(monitor.history.isEmpty)
                 Toggle(t("Ćirilica"), isOn: $cyrillic)
                 Toggle(t("Štampaj odmah po čitanju kartice"), isOn: $autoPrint)
+                Toggle(t("Automatski šalji izveštaj o nepoznatom čitaču ili kartici"), isOn: $autoReport)
                 Toggle(t("Otvori aplikaciju kada se ubaci kartica"), isOn: $openOnCardInsert)
                     .onChange(of: openOnCardInsert) { _, _ in CardWatcherAgent.apply() }
                 Toggle(t("Čuvaj listu očitanih do kraja dana"), isOn: $keepHistory)

@@ -4,3 +4,4 @@ primeri-za-test/
 worker/.wrangler/
 worker/node_modules/
 worker/.cloudflare/
+.DS_Store

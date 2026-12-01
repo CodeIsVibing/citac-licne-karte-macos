@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.18.0 (2026-12-01)
+
+- **Automatski izveštaj o nepoznatom čitaču ili kartici:** kada kartica nije prepoznata, kada ista kartica više puta ne odgovara u čitaču ili kada je na USB-u uređaj koji liči na čitač a macOS ga ne vidi, aplikacija sama šalje tehnički izveštaj (naziv čitača, ATR, odgovori kartice, USB oznake). Svaki problem se šalje jednom po Mac-u. Podaci sa kartice se ne šalju. Isključuje se u meniju File.
+- **Poruke stižu pregledno:** naslov sa vrstom poruke i početkom teksta, poruka istaknuta, dugme „Odgovori“, tabela sa verzijom, Mac-om i oznakom instalacije, tehnički podaci odvojeno.
+- **Repozitorijum:** iz istorije su uklonjeni keš fajl Cloudflare alata i `.DS_Store`.
+
 ## v2.17.0 (2026-12-01)
 
 - **Čitanje kartica posle zamene:** kada sistemski drajver kartice na trenutak zauzme čitač, čitanje se ponavlja do 3 puta umesto da odmah padne. Kartica zamenjena usred čitanja više ne ostaje neočitana: svako ubacivanje ima svoj redni broj i rezultat prethodne kartice se odbacuje.

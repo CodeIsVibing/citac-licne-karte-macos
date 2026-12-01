@@ -63,6 +63,17 @@ final class CardMonitor: ObservableObject {
         guard let name = manager?.slotNames.first else {
             slot = nil; stateObs = nil; readerName = ""
             state = .noReader
+            // Something that looks like a card reader is on USB, but macOS lists no reader: report it
+            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
+                guard let self, self.state == .noReader, Support.autoReportOn else { return }
+                Task.detached(priority: .utility) {
+                    let usb = CardMonitor.usbReaders()
+                    guard usb.hasPrefix("USB:"), !usb.contains("nijedan uređaj") else { return }
+                    await MainActor.run {
+                        Support.autoReport("usb|\(usb)", "Čitač je priključen na USB, ali ga macOS ne prikazuje kao čitač kartica.", monitor: self)
+                    }
+                }
+            }
             return
         }
         readerName = name
@@ -104,7 +115,12 @@ final class CardMonitor: ObservableObject {
         case .missing: generation += 1; current = nil; pinTries = nil; state = .noReader
         case .empty: generation += 1; current = nil; pinTries = nil; state = .waitingForCard
         case .probing: state = .reading(.detect)
-        case .muteCard: state = .unreadableCard
+        case .muteCard:
+            state = .unreadableCard
+            // A card inserted the wrong way is mute once; the same reader mute again is worth a report
+            let key = "mute|\(readerName)", seen = UserDefaults.standard.integer(forKey: key) + 1
+            UserDefaults.standard.set(seen, forKey: key)
+            if seen >= 2 { Support.autoReport(key, "Kartica ne odgovara u čitaču „\(readerName)“ (više puta).", monitor: self) }
         case .validCard: readNow()
         @unknown default: break
         }
@@ -144,6 +160,9 @@ final class CardMonitor: ObservableObject {
             }
             guard gen == generation else { return }
             state = .failed(lastError?.localizedDescription ?? "Čitanje nije uspelo.")
+            if case CardError.unknownCard(let atrHex)? = lastError {
+                Support.autoReport("unknown|\(atrHex)", "Kartica nije prepoznata (ATR \(atrHex)), čitač „\(readerName)“.", monitor: self)
+            }
         }
     }
 

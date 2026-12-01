@@ -14,12 +14,35 @@ enum Support {
         return id
     }
 
-    static func send(report: Bool, text: String, email: String, details: String?) async throws {
+    static let autoReportKey = "autoReport"
+    static var autoReportOn: Bool { UserDefaults.standard.object(forKey: autoReportKey) as? Bool ?? true }
+
+    /// Sends a technical report on its own, once per problem (key) on this Mac, when the setting is on.
+    /// Used for cards the app does not recognize and readers macOS does not see. No card data is sent.
+    @MainActor static func autoReport(_ key: String, _ summary: String, monitor: CardMonitor) {
+        guard autoReportOn else { return }
+        var sent = Set(UserDefaults.standard.stringArray(forKey: "autoReportsSent") ?? [])
+        guard !sent.contains(key) else { return }
+        sent.insert(key)
+        UserDefaults.standard.set(Array(sent), forKey: "autoReportsSent")
+        Task {
+            let details = await monitor.diagnostics()
+            do {
+                try await send(kind: "auto", text: summary, email: UserDefaults.standard.string(forKey: "contactEmail") ?? "", details: details)
+            } catch {
+                // Not sent (offline): forget the key so the next occurrence tries again
+                sent.remove(key)
+                UserDefaults.standard.set(Array(sent), forKey: "autoReportsSent")
+            }
+        }
+    }
+
+    static func send(kind: String, text: String, email: String, details: String?) async throws {
         var req = URLRequest(url: endpoint, timeoutInterval: 20)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         var body: [String: String] = [
-            "kind": report ? "report" : "message", "text": text, "email": email,
+            "kind": kind, "text": text, "email": email,
             "version": Repo.version, "os": ProcessInfo.processInfo.operatingSystemVersionString, "model": macModel,
             "install": installID,
         ]
@@ -115,7 +138,9 @@ extension CardMonitor {
         func walk(_ v: Any) {
             if let d = v as? [String: Any] {
                 let name = d["_name"] as? String ?? ""
-                if name.range(of: "card|reader|ccid|smart|emv|scr|omnikey|identiv|gemalto|acs|hama|rocketek", options: [.regularExpression, .caseInsensitive]) != nil {
+                let maker = "\(d["manufacturer"] ?? d["USBDeviceKeyManufacturerName"] ?? "")"
+                if name.range(of: "card|reader|ccid|smart|emv|scr|omnikey|identiv|gemalto|acs|hama|rocketek", options: [.regularExpression, .caseInsensitive]) != nil,
+                   name.range(of: "SD ?card|SDXC|microSD", options: [.regularExpression, .caseInsensitive]) == nil, !maker.hasPrefix("Apple") {
                     let parts = [name, d["manufacturer"] ?? d["USBDeviceKeyManufacturerName"], d["vendor_id"] ?? d["USBDeviceKeyVendorID"],
                                  d["product_id"] ?? d["USBDeviceKeyProductID"]].compactMap { $0.map { "\($0)" } }
                     found.append("USB: " + parts.joined(separator: " | "))
@@ -200,7 +225,7 @@ struct ContactView: View {
         defer { sending = false }
         let details = attach ? await monitor.diagnostics() : nil
         do {
-            try await Support.send(report: draft.report, text: draft.text, email: email.trimmingCharacters(in: .whitespaces), details: details)
+            try await Support.send(kind: draft.report ? "report" : "message", text: draft.text, email: email.trimmingCharacters(in: .whitespaces), details: details)
             result = .success(()); draft.text = ""; draft.report = false
         } catch {
             result = .failure(error)
