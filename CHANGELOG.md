@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.9.3 (2026-12-01)
+
+- Ispravka: duga lista „Očitano“ se prikazivala preko broja verzije i dugmeta za ažuriranje na dnu leve kolone. Podnožje sada ima svoju pozadinu, pa se lista završava iznad njega.
+
 ## v2.9.2 (2026-12-01)
 
 - Lista „Očitano“ ima dugme „Isprazni“ u zaglavlju. Pre brisanja aplikacija traži potvrdu, jer obrisana lista ne može da se vrati.

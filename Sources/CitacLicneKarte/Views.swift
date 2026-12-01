@@ -68,6 +68,8 @@ struct RootView: View {
                     Divider()
                     UpdateFooter().padding(.horizontal, 14).padding(.vertical, 10)
                 }
+                // Opaque bar, so rows scrolling underneath do not show through
+                .background(.bar)
             }
             .navigationSplitViewColumnWidth(min: 220, ideal: 240)
         } detail: {

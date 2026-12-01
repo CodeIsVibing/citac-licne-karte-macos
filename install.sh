@@ -10,8 +10,8 @@
 # code 3 in that case, and the app repeats it through the macOS password dialog.
 set -euo pipefail
 
-APP_VERSION="2.9.2"
-APP_SHA="97800be8747b9368c47b9050e2aead530b86cd8f0beeeb8f2da37fc3f7caeaf5"
+APP_VERSION="2.9.3"
+APP_SHA="b04c4abef94f961d49b2a9eb115f91e32d35ee3b2c5e1ee654c780651aed98ba"
 REPO="CodeIsVibing/citac-licne-karte-macos"
 ZIP_URL="https://github.com/$REPO/releases/download/v$APP_VERSION/Citac-licne-karte-$APP_VERSION.zip"
 APP_NAME="Čitač lične karte.app"
