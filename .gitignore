@@ -3,3 +3,4 @@ dist/
 primeri-za-test/
 worker/.wrangler/
 worker/node_modules/
+worker/.cloudflare/

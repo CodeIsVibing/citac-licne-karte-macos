@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.16.1 (2026-12-01)
+
+- Repozitorijum: uklonjen keš fajl Cloudflare alata (`worker/.cloudflare/`) koji je slučajno ušao u v2.16.0, i dodat u `.gitignore`. Aplikacija se ne menja.
+
 ## v2.16.0 (2026-12-01)
 
 - **Ispravka:** kartica ubačena dok je otvoren ekran „Ugovori“ (ili bilo koji drugi) ponekad nije bila pročitana, a čitač je ostajao narandžast. Promene stanja čitača se sada obrađuju tačno redom, a aplikacija na 2 sekunde poredi svoj prikaz sa stvarnim stanjem čitača i ponovo se povezuje ako se razlikuju.
