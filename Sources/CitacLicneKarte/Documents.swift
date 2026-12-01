@@ -43,6 +43,11 @@ struct CardDocument: Identifiable, Hashable, Codable {
         certificates?.first { !$0.signingOnly } ?? certificates?.first
     }
 
+    /// Same card with the same data (photo and read time aside): one row in the read list.
+    func sameData(as o: CardDocument) -> Bool {
+        kind == o.kind && personalNumber == o.personalNumber && groups == o.groups
+    }
+
     /// First non-empty value among the given field labels.
     func value(_ labels: String...) -> String {
         let fields = groups.flatMap(\.fields)

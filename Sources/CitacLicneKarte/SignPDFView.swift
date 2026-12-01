@@ -10,7 +10,7 @@ struct SignPDFView: View {
     @EnvironmentObject var monitor: CardMonitor
     @State private var files: [URL] = []
     @State private var pin = ""
-    @State private var reason = ""
+    @AppStorage("signReason") private var reason = ""   // remembered: usually the same every time
     @State private var progress: (done: Int, total: Int)?
     @State private var error: String?
     @State private var results: [Outcome] = []

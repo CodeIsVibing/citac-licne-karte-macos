@@ -41,10 +41,23 @@ final class CardMonitor: ObservableObject {
     init(demo: Bool = false) {
         if demo { isDemo = true; loadDemo(); return }
         history = HistoryStore.loadToday()
+        // KVO callbacks go through the main queue (FIFO), so slot states are handled in the order they happen.
         namesObs = manager?.observe(\.slotNames, options: [.initial, .new]) { [weak self] _, _ in
-            Task { @MainActor in self?.pickReader() }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.pickReader() } }
+        }
+        // A slot object can stop reporting changes (reader or smart card service restarted) while the
+        // reader name stays the same; the app then waits for a card that is already in. Every 2 s the
+        // real slot state is compared with the screen and the reader is attached again on a mismatch.
+        watchdog = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkSlot() }
         }
     }
+
+    /// ATR of the card in the reader, hex (for reports).
+    var slotATR: String? { slot?.atr.map { $0.bytes.map { String(format: "%02X", $0) }.joined() } }
+
+    private var watchdog: Timer?
+    private var readTask: Task<Void, Never>?
 
     private func pickReader() {
         guard let name = manager?.slotNames.first else {
@@ -52,10 +65,9 @@ final class CardMonitor: ObservableObject {
             state = .noReader
             return
         }
-        guard name != readerName || slot == nil else { return }
         readerName = name
         manager?.getSlot(withName: name) { [weak self] s in
-            Task { @MainActor in self?.attach(s) }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.attach(s) } }
         }
     }
 
@@ -63,7 +75,26 @@ final class CardMonitor: ObservableObject {
         slot = s
         stateObs = s?.observe(\.state, options: [.initial, .new]) { [weak self] slot, _ in
             let st = slot.state
-            Task { @MainActor in self?.slotChanged(st) }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.slotChanged(st) } }
+        }
+    }
+
+    private func checkSlot() {
+        guard readTask == nil, let name = manager?.slotNames.first else { return }
+        let shown = state
+        manager?.getSlot(withName: name) { [weak self] fresh in
+            let real = fresh?.state
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, self.readTask == nil, self.state == shown else { return }
+                    let stale: Bool = switch (shown, real) {
+                    case (.waitingForCard, .validCard?), (.waitingForCard, .muteCard?), (.noReader, .validCard?): true
+                    case (.read, .empty?), (.read, .missing?), (.unreadableCard, .empty?), (.failed, .empty?): true
+                    default: false
+                    }
+                    if stale { self.readerName = name; self.attach(fresh) }
+                }
+            }
         }
     }
 
@@ -80,10 +111,11 @@ final class CardMonitor: ObservableObject {
     }
 
     func readNow() {
-        guard let slot, let card = slot.makeSmartCard() else { return }
+        guard readTask == nil, let slot, let card = slot.makeSmartCard() else { return }
         state = .reading(.detect)
         let atr = [UInt8](slot.atr?.bytes ?? Data())
-        Task {
+        readTask = Task {
+            defer { readTask = nil }
             do {
                 let doc = try await withSession(card) { io in
                     var reader = CardReader(io: SmartCardIO(card: card, atr: atr))
@@ -91,6 +123,8 @@ final class CardMonitor: ObservableObject {
                     return try await reader.read()
                 }
                 current = doc
+                // The same card read again moves to the top instead of a second row
+                history.removeAll { $0.sameData(as: doc) }
                 history.insert(doc, at: 0)
                 if case .doc = route { route = .live }
                 state = .read
@@ -101,7 +135,9 @@ final class CardMonitor: ObservableObject {
                 }
                 if doc.kind != .medical && doc.kind != .vehicle {
                     refreshCertificateAutoSelect()
-                    await loadCertificatesAndPIN(for: doc.id)
+                    // Outside the read: the next card can be read while this one's certificates load
+                    let id = doc.id
+                    Task { await self.loadCertificatesAndPIN(for: id) }
                 }
             } catch {
                 state = .failed(error.localizedDescription)

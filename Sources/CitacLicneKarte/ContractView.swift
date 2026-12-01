@@ -150,8 +150,12 @@ final class ContractDraft: ObservableObject {
     @Published var parties: [String: CardDocument] = [:]
     @Published var values: [String: String] = [:]
     @Published var dates: [String: Date] = [:]
-    @Published var currency = "EUR"
+    /// Remembered between contracts: the office's town and the usual currency.
+    @Published var currency = UserDefaults.standard.string(forKey: "contractCurrency") ?? "EUR" {
+        didSet { UserDefaults.standard.set(currency, forKey: "contractCurrency") }
+    }
     @Published var place = ""
+    static var savedPlace: String { UserDefaults.standard.string(forKey: "contractPlace") ?? "" }
     @Published var date = Date()
     @Published var notice: String?
     var articleCount = 0
@@ -159,7 +163,7 @@ final class ContractDraft: ObservableObject {
     var template: ContractTemplate? { ContractTemplate.all.first { $0.id == templateID } }
 
     func start(_ t: ContractTemplate) {
-        templateID = t.id; parties = [:]; values = [:]; notice = nil; place = ""; date = Date()
+        templateID = t.id; parties = [:]; values = [:]; notice = nil; place = Self.savedPlace; date = Date()
         // End dates start one year ahead (loan: three months), so they are never left equal to the start
         let cal = Calendar.current
         dates = Dictionary(uniqueKeysWithValues: t.inputs.filter { $0.kind == .date }.map { i in
@@ -275,9 +279,13 @@ enum ContractText {
     static func amount(_ n: Int, currency: String) -> String {
         let digits = String(n), grouped = digits.reversed().enumerated()
             .reduce("") { $1.offset > 0 && $1.offset % 3 == 0 ? String($1.element) + "." + $0 : String($1.element) + $0 }
-        let one = n % 10 == 1 && n % 100 != 11
-        let unit = currency == "RSD" ? (one ? "dinar" : "dinara") : (one ? "evro" : "evra")
-        return "\(grouped) \(currency == "RSD" ? "dinara" : "EUR") (slovima: \(words(n)) \(unit))"
+        let teen = (11...14).contains(n % 100), one = n % 10 == 1 && !teen, few = (2...4).contains(n % 10) && !teen
+        let unit = switch currency {
+        case "RSD": one ? "dinar" : "dinara"
+        case "USD": one ? "američki dolar" : few ? "američka dolara" : "američkih dolara"
+        default: one ? "evro" : "evra"
+        }
+        return "\(grouped) \(currency == "RSD" ? "dinara" : currency) (slovima: \(words(n)) \(unit))"
     }
 
     /// Serbian number words, up to 999.999.999.
@@ -558,13 +566,16 @@ struct ContractView: View {
                 if tpl.hasAmount {
                     GridRow {
                         Text(t("Valuta")).foregroundStyle(.secondary)
-                        Picker("", selection: $draft.currency) { Text("EUR").tag("EUR"); Text("RSD").tag("RSD") }
+                        Picker("", selection: $draft.currency) { Text("EUR").tag("EUR"); Text("RSD").tag("RSD"); Text("USD").tag("USD") }
                             .pickerStyle(.segmented).labelsHidden().fixedSize()
                     }
                 }
                 GridRow {
                     Text(t("Mesto zaključenja")).foregroundStyle(.secondary)
-                    TextField(t("npr. Beograd"), text: $draft.place).textFieldStyle(.roundedBorder).frame(maxWidth: 260)
+                    // Typed by the user: remembered for the next contract
+                    TextField(t("npr. Beograd"), text: Binding(get: { draft.place }, set: {
+                        draft.place = $0; UserDefaults.standard.set($0, forKey: "contractPlace")
+                    })).textFieldStyle(.roundedBorder).frame(maxWidth: 260)
                 }
                 GridRow {
                     Text(t("Datum")).foregroundStyle(.secondary)

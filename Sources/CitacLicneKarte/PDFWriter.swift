@@ -466,9 +466,14 @@ struct PDFSignaturePlaceholder {
         let doc = try PDFDocumentFile(original)
         guard let rootRef = doc.trailer["Root"]?.refValue else { throw PDFError.malformed("/Root") }
         var catalog = try doc.object(rootRef.0)
-        if catalog["Perms"]?["DocMDP"] != nil || (try? doc.resolve(catalog["Perms"]))?["DocMDP"] != nil {
+        // Certification (DocMDP): level 1 forbids any change, 2 and 3 allow new signatures.
+        // A document without signatures is certified by this first signature at level 2:
+        // its content can no longer change, only further signatures can be added.
+        let mdp = try doc.resolve(try doc.resolve(catalog["Perms"])?["DocMDP"])
+        if let mdp, Self.docMDPLevel(mdp, doc) == 1 {
             throw PDFError.unsupported("dokument je overen tako da ne dozvoljava nove potpise")
         }
+        let certify = mdp == nil && PDFSignatureCheck.byteRanges(original).isEmpty
         let pageNum = stamp == nil ? try doc.firstPage() : try doc.lastPage()
         var page = try doc.object(pageNum)
 
@@ -533,16 +538,17 @@ struct PDFSignaturePlaceholder {
             }
             return f
         }
+        var catalogChanged = false
         switch catalog["AcroForm"] {
         case .ref(let fn, _)?:
             add(fn, try updatedForm(try doc.object(fn)).serialized)
         case .some(let inline):
-            catalog = catalog.setting("AcroForm", try updatedForm(inline))
-            add(rootRef.0, catalog.serialized)
+            catalog = catalog.setting("AcroForm", try updatedForm(inline)); catalogChanged = true
         case nil:
-            catalog = catalog.setting("AcroForm", try updatedForm(.dict([])))
-            add(rootRef.0, catalog.serialized)
+            catalog = catalog.setting("AcroForm", try updatedForm(.dict([]))); catalogChanged = true
         }
+        if certify { catalog = catalog.setting("Perms", .dict([("DocMDP", .ref(sigNum, 0))])); catalogChanged = true }
+        if catalogChanged { add(rootRef.0, catalog.serialized) }
 
         // Signature dictionary with fixed-width placeholders
         let brPlaceholder = "[0 0000000000 0000000000 0000000000]"
@@ -551,6 +557,9 @@ struct PDFSignaturePlaceholder {
         sig += " /M \(literal(pdfDate(date))) /Name \(literal(name))"
         if let reason, !reason.isEmpty { sig += " /Reason \(literal(reason))" }
         if let location { sig += " /Location \(literal(location))" }
+        if certify {
+            sig += " /Reference [<</Type /SigRef /TransformMethod /DocMDP /TransformParams <</Type /TransformParams /P 2 /V /1.2>>>>]"
+        }
         sig += ">>"
         add(sigNum, sig)
 
@@ -616,6 +625,18 @@ struct PDFSignaturePlaceholder {
         var patched = data
         patched.replaceSubrange(brRange, with: Data(br.utf8))
         return PDFSignaturePlaceholder(output: patched, byteRange: [0, b, c, data.count - c])
+    }
+
+    /// P of the certification signature's DocMDP transform (2 when not stated).
+    static func docMDPLevel(_ sig: PDFValue, _ doc: PDFDocumentFile) -> Int {
+        guard case .array(let refs)? = try? doc.resolve(sig["Reference"]) else { return 2 }
+        for r in refs {
+            let ref = (try? doc.resolve(r)) ?? r
+            if ref["TransformMethod"] == .name("DocMDP") {
+                return (try? doc.resolve(ref["TransformParams"]))??["P"]?.int ?? 2
+            }
+        }
+        return 2
     }
 
     /// Writes the CMS (DER) into the /Contents placeholder.

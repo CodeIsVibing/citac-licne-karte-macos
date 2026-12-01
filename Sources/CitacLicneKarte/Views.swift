@@ -2,7 +2,7 @@ import SwiftUI
 import UserNotifications
 
 enum Route: Hashable {
-    case live, firefox, pin, signature, verify, sign, guest, contract
+    case live, firefox, pin, signature, verify, sign, guest, contract, contact
     case doc(UUID)
 }
 
@@ -35,6 +35,7 @@ struct RootView: View {
                 SidebarRow(route: .contract, selection: $monitor.route) { Label(t("Ugovori"), systemImage: "doc.text") }
                 SidebarRow(route: .guest, selection: $monitor.route) { Label(t("Prijava gosta"), systemImage: "bed.double") }
                 SidebarRow(route: .pin, selection: $monitor.route) { Label(t("Promena PIN-a"), systemImage: "key") }
+                SidebarRow(route: .contact, selection: $monitor.route) { Label(t("Predlog ili poruka"), systemImage: "envelope") }
 
                 if !monitor.history.isEmpty {
                     let shown = monitor.history.filter { $0.matches(query) }
@@ -54,7 +55,7 @@ struct RootView: View {
                                     Label {
                                         VStack(alignment: .leading, spacing: 1) {
                                             Text(t(d.fullName)).lineLimit(1)
-                                            Text(t(d.kind.rawValue)).font(.caption).foregroundStyle(.secondary)
+                                            Text(t(d.kind.rawValue) + " · " + d.readAt.formatted(date: .omitted, time: .shortened)).font(.caption).foregroundStyle(.secondary)
                                         }
                                     } icon: { Image(systemName: d.kind.symbol) }
                                 }
@@ -99,6 +100,7 @@ struct RootView: View {
                 case .sign: SignPDFView()
                 case .guest: GuestView()
                 case .contract: ContractView()
+                case .contact: ContactView()
                 case .doc(let id):
                     if let d = monitor.history.first(where: { $0.id == id }) { DocumentView(doc: d, fromHistory: true) }
                     else { LiveView() }
@@ -114,6 +116,7 @@ struct RootView: View {
             if CommandLine.arguments.contains("--show-sign") { monitor.route = .sign }
             if CommandLine.arguments.contains("--show-guest") { monitor.route = .guest }
             if CommandLine.arguments.contains("--show-contract") { monitor.route = .contract }
+            if CommandLine.arguments.contains("--show-contact") { monitor.route = .contact }
             await updater.checkIfStale()
             // --auto-update: runs the same update as the Ažuriraj button (used to test updates)
             if CommandLine.arguments.contains("--auto-update"), case .available = updater.state {
@@ -242,7 +245,8 @@ struct LiveView: View {
             case .noReader:
                 Prompt(symbol: "cable.connector.horizontal", tint: .secondary,
                        title: "Priključite čitač kartica",
-                       text: "Čitač ide u USB priključak. macOS ga prepoznaje sam, poseban drajver nije potreban.")
+                       text: "Čitač ide u USB priključak. macOS ga prepoznaje sam, poseban drajver nije potreban.",
+                       secondary: ("Čitač je priključen, ali se ne vidi", report))
             case .waitingForCard:
                 Prompt(symbol: "creditcard", tint: .orange, pulse: true,
                        title: "Ubacite karticu u čitač",
@@ -253,13 +257,23 @@ struct LiveView: View {
             case .unreadableCard:
                 Prompt(symbol: "exclamationmark.triangle", tint: .orange,
                        title: "Kartica ne odgovara",
-                       text: "Izvadite karticu, proverite da je okrenuta čipom prema čitaču i ubacite je ponovo.")
+                       text: "Izvadite karticu, proverite da je okrenuta čipom prema čitaču i ubacite je ponovo.",
+                       secondary: ("Pošalji izveštaj", report))
             case .failed(let msg):
                 Prompt(symbol: "xmark.octagon", tint: .red, title: "Čitanje nije uspelo", text: msg,
-                       action: ("Pokušaj ponovo", { monitor.readNow() }))
+                       action: ("Pokušaj ponovo", { monitor.readNow() }), secondary: ("Pošalji izveštaj", report))
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: monitor.state)
+    }
+
+    /// Opens the contact form as a reader/card report; technical data is attached when sending.
+    private func report() {
+        ContactDraft.shared.report = true
+        if ContactDraft.shared.text.isEmpty {
+            ContactDraft.shared.text = t("Čitač ili kartica ne radi. Čitač (proizvođač i model): ")
+        }
+        monitor.route = .contact
     }
 }
 
@@ -271,6 +285,7 @@ struct Prompt: View {
     let text: String
     var footnote: String? = nil
     var action: (String, () -> Void)? = nil
+    var secondary: (String, () -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 14) {
@@ -284,8 +299,12 @@ struct Prompt: View {
             Text(t(title)).font(.title2.weight(.semibold))
             Text(t(text)).font(.body).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center).frame(maxWidth: 380)
-            if let action {
-                Button(t(action.0), action: action.1).buttonStyle(SoftButtonStyle(prominent: true)).padding(.top, 6)
+            if action != nil || secondary != nil {
+                HStack(spacing: 10) {
+                    if let action { Button(t(action.0), action: action.1).buttonStyle(SoftButtonStyle(prominent: true)) }
+                    if let secondary { Button(t(secondary.0), action: secondary.1).buttonStyle(SoftButtonStyle()) }
+                }
+                .padding(.top, 6)
             }
             if let footnote { Text(t(footnote)).font(.caption).foregroundStyle(.tertiary).padding(.top, 10) }
         }

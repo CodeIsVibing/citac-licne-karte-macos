@@ -16,6 +16,10 @@ struct CitacApp: App {
         if CommandLine.arguments.contains("--probe") { Probe.run() }
         if let i = CommandLine.arguments.firstIndex(of: "--sign-pdf-with-key"), i + 5 < CommandLine.arguments.count { SignCLI.run(Array(CommandLine.arguments[(i + 1)...])) }
         if let i = CommandLine.arguments.firstIndex(of: "--verify-pdf"), i + 1 < CommandLine.arguments.count { VerifyCLI.run(Array(CommandLine.arguments[(i + 1)...])) }
+        // --diagnostics: prints the reader part of a report (what "Pošalji izveštaj" attaches besides card answers)
+        if CommandLine.arguments.contains("--diagnostics") {
+            print(CardMonitor.systemReaders()); print(CardMonitor.usbReaders()); exit(0)
+        }
         // --contract-pdf <path>: writes a demo lease contract, for checking the layout
         if let i = CommandLine.arguments.firstIndex(of: "--contract-pdf"), i + 1 < CommandLine.arguments.count,
            let a = CardMonitor(demo: true).current {
@@ -175,6 +179,8 @@ enum SelfTest {
         ok(ContractText.words(12_000) == "dvanaest hiljada" && ContractText.words(1000) == "hiljadu", "words 12000/1000")
         ok(ContractText.amount(5000, currency: "EUR") == "5.000 EUR (slovima: pet hiljada evra)", "amount: \(ContractText.amount(5000, currency: "EUR"))")
         ok(ContractText.amount(21, currency: "RSD") == "21 dinara (slovima: dvadeset jedan dinar)", "amount RSD")
+        ok(ContractText.amount(1500, currency: "USD") == "1.500 USD (slovima: hiljadu petsto američkih dolara)"
+           && ContractText.amount(22, currency: "USD").hasSuffix("dvadeset dva američka dolara)"), "amount USD")
         // eTurista order and formats
         let demo = CardMonitor(demo: true)
         guard let a = demo.current else { print("FAIL: demo card"); exit(1) }
@@ -363,6 +369,19 @@ enum SelfTest {
                         check(all.last?.allGood == true && all.last?.coverage == .wholeDocument && all.dropLast().allSatisfy { $0.integrity == .intact },
                               "sign \(name): \(all.map { "\($0.integrity)/\($0.trust)/\($0.coverage)" })")
                     }
+                    // The first signature certifies (DocMDP 2); a second signature is still allowed and the content stays checked
+                    let first = try await PDFSigner.sign(fm.contents(atPath: "Tests/pdf/plain.pdf") ?? Data(), certificate: userDER, name: "A",
+                                                         reason: nil, location: nil, extraAnchors: [intCert]) { try await reader.signRaw($0, keyFile: [0x60, 0x05], pin: "1234") }
+                    check(first.check?.certification == 2, "first signature certifies")
+                    let second = try await PDFSigner.sign(first.pdf, certificate: userDER, name: "B", reason: nil, location: nil,
+                                                          stamp: ["x", "y", "z", "w"], extraAnchors: [intCert]) { try await reader.signRaw($0, keyFile: [0x60, 0x05], pin: "1234") }
+                    let both = PDFSignatureCheck.check(second.pdf, extraAnchors: [intCert])
+                    check(both.count == 2 && both[0].coverage == .laterSignatures && both[0].allGood && both[1].certification == nil,
+                          "certified then signed: \(both.map { "\($0.coverage)/\(String(describing: $0.certification))" })")
+                    // A metadata change after a certified signature breaks the certification
+                    var changed = first.pdf
+                    changed.append(Data("\n99 0 obj\n<< /Title (x) >>\nendobj\n".utf8))
+                    check(PDFSignatureCheck.check(changed, extraAnchors: [intCert]).first?.allGood == false, "certified document changed")
                     // Visible stamp on the last page keeps the signature whole
                     let vis = try await PDFSigner.sign(fm.contents(atPath: "Tests/pdf/plain.pdf") ?? Data(), certificate: userDER, name: "Петар Петровић",
                                                        reason: nil, location: nil, stamp: ["Elektronski potpisao", "Petar Petrović", "Datum", "Elektronski potpis"],

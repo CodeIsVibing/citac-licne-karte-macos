@@ -36,7 +36,8 @@ Potreban je macOS 14 (Sonoma) ili noviji, na Apple Silicon ili Intel Mac-u.
 - **Potpiši dokumente:** potpis jednog ili više dokumenata sertifikatom sa lične karte, jednim PIN-om, u PAdES formatu koji prepoznaje Adobe. Prima PDF, Word (.docx, .doc), OpenDocument (.odt), RTF, TXT, Markdown i HTML; tekstualni dokumenti se pretvaraju u PDF. Pečat potpisa na poslednjoj strani po izboru. Originali ostaju nepromenjeni, potpisane kopije se čuvaju pored njih. Aplikacija nikad ne troši poslednji PIN pokušaj.
 - **Ugovori:** kupoprodaja vozila, kupoprodaja stvari, zakup stana, zajam novca i punomoćje. Podaci strana i vozila se upisuju sa kartica, iznos se ispisuje i slovima.
 - **Prijava gosta (eTurista):** podaci sa lične karte gosta redom kojim ih traži forma, kopiranje jednim klikom i plutajući prozor iznad pregledača.
-- **Provera potpisa:** ko je potpisao PDF, kada, i da li je dokument menjan posle potpisa. Prepoznaje MUP (lična karta), potpis u oblaku (eID) i Poštu.
+- **Provera potpisa:** ko je potpisao PDF, kada, i da li je dokument menjan posle potpisa (poređenje strana sa potpisanom verzijom, overa dokumenta). Prepoznaje MUP (lična karta), potpis u oblaku (eID) i Poštu.
+- **Predlog ili poruka:** forma za predloge i izveštaj kada čitač ili kartica nisu prepoznati, šalje se direktno iz aplikacije (Cloudflare Worker u folderu `worker/`).
 - **Vodič „Šta mi treba?“** za elektronski potpis: potpis telefonom, promena telefona, greške u aplikaciji ConsentID, istekao sertifikat, zaključan PIN.
 - **Ažuriranje:** dugme „Proveri ažuriranja“ u bočnoj traci i u meniju. Kada izađe nova verzija, aplikacija je instalira jednim klikom sa GitHub-a.
 

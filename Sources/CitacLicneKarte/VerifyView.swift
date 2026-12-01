@@ -78,8 +78,15 @@ struct VerifyView: View {
                 if s.qualified { row("Vrsta", "Kvalifikovani elektronski potpis") }
                 if let r = s.reason { row("Razlog", r) }
                 row("Obuhvata", s.coverage == .wholeDocument ? "Ceo dokument"
-                    : s.coverage == .laterSignatures ? "Dokument do ovog potpisa; posle je dodat još jedan potpis"
-                    : "Dokument do ovog potpisa; posle su dodate nepotpisane izmene")
+                    : s.coverage == .laterSignatures ? "Dokument do ovog potpisa; posle je dodat još jedan potpis, sadržaj nije menjan"
+                    : s.coverage == .laterChanges ? "Dokument do ovog potpisa; posle su dodati komentari, popunjena polja ili drugi podaci, strane nisu menjane"
+                    : "Dokument do ovog potpisa; posle je menjan sadržaj strana")
+                if let c = s.changedAt { row("Izmenjen posle potpisa", Self.time(c) + " (prema podacima u fajlu)") }
+                if let p = s.certification {
+                    row("Zaštita", p == 1 ? "Overen dokument: izmene nisu dozvoljene"
+                        : p == 2 ? "Overen dokument: dozvoljeni su samo novi potpisi"
+                        : "Overen dokument: dozvoljeni su potpisi, polja i komentari")
+                }
             }
         }
         .background(RoundedRectangle(cornerRadius: 10).fill(.background.secondary))
@@ -113,6 +120,13 @@ struct VerifyView: View {
         case (.broken, _):
             return ("xmark.octagon.fill", .red, "Dokument je menjan posle potpisa",
                     "\(what) ne odgovara sadržaju fajla. Ne oslanjajte se na ovaj dokument; tražite od pošiljaoca original.")
+        case _ where s.coverage == .contentChanged:
+            return ("xmark.octagon.fill", .red, "Sadržaj je menjan posle potpisa",
+                    "Strane dokumenta se razlikuju od verzije koja je potpisana. Ne oslanjajte se na ovaj dokument; tražite od pošiljaoca original.")
+        case _ where s.breaksCertification:
+            return ("xmark.octagon.fill", .red, "Overen dokument je menjan",
+                    s.certification == 1 ? "Overa ne dozvoljava nikakve izmene. Posle overe je dokument dopunjen."
+                        : "Overa dozvoljava samo nove potpise. Posle overe su dodati komentari, popunjena polja ili drugi podaci.")
         case (_, .revoked):
             return ("xmark.octagon.fill", .red, "Sertifikat potpisnika je opozvan", "Izdavalac je opozvao sertifikat kojim je dokument potpisan.")
         case (_, .invalid):
@@ -127,7 +141,9 @@ struct VerifyView: View {
                         "Potpisani deo nije menjan, ali kasnije dopune nisu potpisane. Najčešće su to komentari ili popunjena polja. Ako niste sigurni, tražite od pošiljaoca original.")
             }
             let expired = s.trust == .trustedAtSigningTime ? " Sertifikat je u međuvremenu istekao, ali je važio u vreme potpisa." : ""
-            return ("checkmark.seal.fill", .green, "\(what) je ispravan", "Dokument nije menjan posle potpisivanja." + expired)
+            let sealed = s.certification == nil ? "" : " Dokument je overen tako da sadržaj ne može da se menja."
+            let more = s.coverage == .laterSignatures ? " Posle ovog potpisa je dodat još jedan potpis." : ""
+            return ("checkmark.seal.fill", .green, "\(what) je ispravan", "Dokument nije menjan posle potpisivanja." + more + sealed + expired)
         }
     }
 

@@ -1,12 +1,15 @@
 import CryptoKit
 import Foundation
+import PDFKit
 import Security
 
 /// One signature found in a PDF, with what the app could verify about it.
 struct PDFSignature: Identifiable {
     enum Integrity { case intact, broken, unreadable }
     enum Trust: Equatable { case trusted, trustedAtSigningTime, unknownIssuer, revoked, invalid }
-    enum Coverage { case wholeDocument, laterSignatures, laterChanges }
+    /// What happened after this signature: nothing, only more signatures, comments or form fields,
+    /// or a change of the pages themselves (text or picture differs from the signed version).
+    enum Coverage { case wholeDocument, laterSignatures, laterChanges, contentChanged }
     enum TimeSource { case timestamp, signerClock }
 
     let id = UUID()
@@ -21,9 +24,25 @@ struct PDFSignature: Identifiable {
     let trust: Trust
     let coverage: Coverage
     let reason: String?
+    /// Certification (DocMDP) level of this signature: 1 no changes, 2 new signatures only, 3 also fields and comments.
+    var certification: Int? = nil
+    /// Last modification date written in the file, when the file was changed after this signature.
+    var changedAt: Date? = nil
+
+    /// A later change the certification does not allow.
+    var breaksCertification: Bool {
+        guard let p = certification else { return false }
+        switch coverage {
+        case .wholeDocument: return false
+        case .laterSignatures: return p == 1
+        case .laterChanges: return p <= 2
+        case .contentChanged: return true
+        }
+    }
 
     var allGood: Bool {
-        integrity == .intact && (trust == .trusted || trust == .trustedAtSigningTime) && coverage != .laterChanges
+        integrity == .intact && (trust == .trusted || trust == .trustedAtSigningTime)
+            && (coverage == .wholeDocument || coverage == .laterSignatures) && !breaksCertification
     }
 }
 
@@ -38,18 +57,72 @@ enum PDFSignatureCheck {
         let roots = TrustAnchors.roots.compactMap(cert) + extraAnchors
         let intermediates = TrustAnchors.intermediates.compactMap(cert)
         let fileEnd = pdf.count
-        let lastEnd = ranges.map { $0.c + $0.d }.max() ?? 0
+        let final = ranges.contains { $0.c + $0.d != fileEnd } ? PDFDocument(data: pdf) : nil
+        let modDate = lastModDate(pdf)
 
         return ranges.compactMap { r in
             let signed = pdf.subdata(in: r.a..<r.a + r.b) + pdf.subdata(in: r.c..<r.c + r.d)
             guard let der = hex(pdf.subdata(in: r.b + 1..<r.c - 1)) else { return nil }
             let dict = dictionaryText(pdf, around: r)
             let isTS = dict.contains("/ETSI.RFC3161")
+            // The file up to the end of the signed range is the document as it was signed
             let coverage: PDFSignature.Coverage = r.c + r.d == fileEnd ? .wholeDocument
-                : lastEnd == fileEnd ? .laterSignatures : .laterChanges
-            return verify(der: der, signed: signed, isTimestamp: isTS, dict: dict, coverage: coverage,
-                          roots: roots, intermediates: intermediates)
+                : revisionChange(pdf.prefix(r.c + r.d), final, laterSignature: ranges.contains { $0.c > r.c })
+            guard var sig = verify(der: der, signed: signed, isTimestamp: isTS, dict: dict, coverage: coverage,
+                                   roots: roots, intermediates: intermediates) else { return nil }
+            if dict.contains("/DocMDP") {
+                let p = dict.range(of: #"/P\s+[123]\b"#, options: .regularExpression).flatMap { Int(dict[$0].suffix(1)) }
+                sig.certification = p ?? 2
+            }
+            if coverage != .wholeDocument, let m = modDate, m > (sig.signedAt ?? .distantPast) { sig.changedAt = m }
+            return sig
         }
+    }
+
+    /// Compares the signed version with the current file, page by page: text, size and a small
+    /// picture of the page without annotations. Signature fields added later do not count.
+    /// Unchanged pages count as "only signatures added" when a later signature exists; otherwise
+    /// something else was appended (metadata, fields) and it is reported as a change.
+    static func revisionChange(_ earlier: Data, _ final: PDFDocument?, laterSignature: Bool) -> PDFSignature.Coverage {
+        guard let old = PDFDocument(data: earlier), let new = final, old.pageCount == new.pageCount else { return .contentChanged }
+        var otherAnnotations = false
+        for i in 0..<old.pageCount {
+            guard let a = old.page(at: i), let b = new.page(at: i) else { return .contentChanged }
+            if a.string != b.string || a.bounds(for: .mediaBox) != b.bounds(for: .mediaBox) || a.rotation != b.rotation {
+                return .contentChanged
+            }
+            // ponytail: pictures compared for the first 50 pages only; text and size are checked on all
+            if i < 50, picture(a) != picture(b) { return .contentChanged }
+            let key = { (p: PDFPage) in
+                p.annotations.filter { $0.widgetFieldType != .signature }
+                    .map { "\($0.type ?? "")|\($0.widgetStringValue ?? "")|\($0.contents ?? "")|\($0.bounds)" }
+            }
+            if key(a) != key(b) { otherAnnotations = true }
+        }
+        return otherAnnotations || !laterSignature ? .laterChanges : .laterSignatures
+    }
+
+    /// Grayscale picture of the page content, 200 px wide, annotations hidden.
+    static func picture(_ page: PDFPage) -> Data {
+        let box = page.bounds(for: .mediaBox)
+        let scale = 200 / max(box.width, 1)
+        let w = 200, h = max(1, Int(box.height * scale))
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                  space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return Data() }
+        ctx.setFillColor(gray: 1, alpha: 1); ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        ctx.scaleBy(x: scale, y: scale)
+        let shown = page.displaysAnnotations
+        page.displaysAnnotations = false
+        page.draw(with: .mediaBox, to: ctx)
+        page.displaysAnnotations = shown
+        return ctx.data.map { Data(bytes: $0, count: w * h) } ?? Data()
+    }
+
+    /// The last /ModDate written in the file (the newest document information).
+    static func lastModDate(_ pdf: Data) -> Date? {
+        guard let k = pdf.range(of: Data("/ModDate".utf8), options: .backwards) else { return nil }
+        let text = String(decoding: pdf[k.lowerBound..<min(pdf.count, k.lowerBound + 80)], as: UTF8.self)
+        return field(text, "ModDate").flatMap(pdfDate)
     }
 
     // MARK: Parsing

@@ -1,0 +1,13 @@
+// Contact form endpoint for the Mac app: POST /poruka (JSON), delivered by email.
+// Deploy: cd worker && cf deploy --secrets-file <file with TO=address>
+{
+  "name": "citac-licne-karte-kontakt",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  // Email Routing on dynamiczenpath.com; the destination (secret TO) must be a verified address there
+  "send_email": [{ "name": "MAIL" }],
+  "vars": { "FROM": "citac-licne-karte@dynamiczenpath.com" },
+  // At most 5 messages per minute from one address
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "4101", "simple": { "limit": 5, "period": 60 } }]
+}

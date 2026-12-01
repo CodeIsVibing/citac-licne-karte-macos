@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.16.0 (2026-12-01)
+
+- **Ispravka:** kartica ubačena dok je otvoren ekran „Ugovori“ (ili bilo koji drugi) ponekad nije bila pročitana, a čitač je ostajao narandžast. Promene stanja čitača se sada obrađuju tačno redom, a aplikacija na 2 sekunde poredi svoj prikaz sa stvarnim stanjem čitača i ponovo se povezuje ako se razlikuju.
+- **Lista „Očitano“:** ista kartica sa istim podacima pojavljuje se samo jednom; kada se ponovo očita, ide na vrh liste. Uz vrstu dokumenta piše i vreme čitanja.
+- **Zaštita potpisanog PDF-a:** prvi potpis na dokumentu ga i overava (DocMDP): sadržaj više ne sme da se menja, dozvoljeni su samo novi potpisi (na primer druge strane u ugovoru). Dokument overen bez prava na nove potpise aplikacija odbija da potpiše.
+- **Provera potpisa:** verzija dokumenta u trenutku potpisa se poredi sa današnjim fajlom, strana po strana (tekst i izgled). Razlikuje se: dodat samo novi potpis, dodati komentari ili drugi podaci, menjan sadržaj strana (crveno). Prikazuje se i datum izmene upisan u fajl i da li je dokument overen.
+- **Ugovori:** valuta USD (iznos slovima u američkim dolarima). Aplikacija pamti mesto zaključenja i valutu; „Potpiši dokumente“ pamti razlog potpisa.
+- **Predlog ili poruka:** forma za predloge i poruke, šalje se direktno iz aplikacije. Kada čitač ili kartica nisu prepoznati, dugme „Pošalji izveštaj“ šalje tehničke podatke (čitač, ATR, odgovori kartice, USB podaci čitača), bez podataka sa kartice.
+
 ## v2.15.0 (2026-12-01)
 
 - **Potpiši dokumente:** više dokumenata odjednom, jednim PIN-om („Potpiši sve“). Pored PDF-a prima Word (.docx, .doc), OpenDocument (.odt), RTF, TXT, Markdown i HTML: dokument se pretvara u PDF pa potpisuje. Svaka potpisana kopija se čuva pored originala i proverava. Pogrešan PIN odmah zaustavlja ceo niz, PIN se nikad ne ponavlja.
