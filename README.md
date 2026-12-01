@@ -25,7 +25,7 @@ Potreban je macOS 14 (Sonoma) ili noviji, na Apple Silicon ili Intel Mac-u.
 - **Lična karta:** sve vrste od 2008. do danas, uključujući ličnu kartu za strance i dozvolu za boravak.
 - **Zdravstvena knjižica (RFZO):** podaci o osiguraniku, adresa, osnov osiguranja i nosilac osiguranja.
 - **Saobraćajna dozvola:** registarska oznaka, vlasnik, korisnik i podaci o vozilu.
-- **Štampa i PDF** u rasporedu kao zvanični izveštaj, sa nazivima polja na ćirilici ili latinici. Opcija „Štampaj odmah po čitanju“ štampa svaku ubačenu karticu bez klika.
+- **Štampa i PDF** u rasporedu kao zvanični izveštaj, sa nazivima polja na ćirilici ili latinici. Opcija „Štampaj odmah po čitanju kartice“ štampa svaku ubačenu karticu bez klika.
 - **Ćirilica ili latinica** za celu aplikaciju, podatke sa kartice i štampu, jednim izborom.
 - **Kopiranje jednim klikom:** klik na JMBG, adresu ili bilo koji podatak ga kopira.
 - **Lista očitanih dokumenata** sa izvozom u Excel (CSV). Lista postoji samo dok je aplikacija otvorena.
@@ -33,7 +33,9 @@ Potreban je macOS 14 (Sonoma) ili noviji, na Apple Silicon ili Intel Mac-u.
 - **Prijava na eUpravu i eFakturu** u Safari-ju, Chrome-u, Brave-u i Firefox-u.
 - **Promena PIN-a** lične karte, uz prikaz broja preostalih pokušaja.
 - **Sertifikat i PIN:** na ekranu lične karte piše do kada važi sertifikat za eUpravu i koliko je PIN pokušaja preostalo. Mesec dana pre isteka stiže upozorenje, a dugme „Podseti me pre isteka“ zakazuje obaveštenja u macOS-u.
-- **Potpiši PDF:** potpis PDF-a sertifikatom sa lične karte, u PAdES formatu koji prepoznaje Adobe. Original ostaje nepromenjen, potpisana kopija se čuva pored njega. Aplikacija nikad ne troši poslednji PIN pokušaj.
+- **Potpiši dokumente:** potpis jednog ili više dokumenata sertifikatom sa lične karte, jednim PIN-om, u PAdES formatu koji prepoznaje Adobe. Prima PDF, Word (.docx, .doc), OpenDocument (.odt), RTF, TXT, Markdown i HTML; tekstualni dokumenti se pretvaraju u PDF. Pečat potpisa na poslednjoj strani po izboru. Originali ostaju nepromenjeni, potpisane kopije se čuvaju pored njih. Aplikacija nikad ne troši poslednji PIN pokušaj.
+- **Ugovori:** kupoprodaja vozila, kupoprodaja stvari, zakup stana, zajam novca i punomoćje. Podaci strana i vozila se upisuju sa kartica, iznos se ispisuje i slovima.
+- **Prijava gosta (eTurista):** podaci sa lične karte gosta redom kojim ih traži forma, kopiranje jednim klikom i plutajući prozor iznad pregledača.
 - **Provera potpisa:** ko je potpisao PDF, kada, i da li je dokument menjan posle potpisa. Prepoznaje MUP (lična karta), potpis u oblaku (eID) i Poštu.
 - **Vodič „Šta mi treba?“** za elektronski potpis: potpis telefonom, promena telefona, greške u aplikaciji ConsentID, istekao sertifikat, zaključan PIN.
 - **Ažuriranje:** dugme „Proveri ažuriranja“ u bočnoj traci i u meniju. Kada izađe nova verzija, aplikacija je instalira jednim klikom sa GitHub-a.

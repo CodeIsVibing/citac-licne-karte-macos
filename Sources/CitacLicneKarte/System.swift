@@ -191,6 +191,13 @@ final class Updater: ObservableObject {
 
 // MARK: - PDF, print, files
 
+/// An error with a message for the user.
+struct AppError: LocalizedError {
+    let message: String
+    init(_ message: String) { self.message = message }
+    var errorDescription: String? { message }
+}
+
 enum Output {
     static let pageSize = CGSize(width: 595.28, height: 841.89) // A4
 
@@ -215,6 +222,76 @@ enum Output {
     }
 
     static let autoPrintKey = "autoPrint"
+
+    /// Text documents "Potpiši PDF" turns into PDF before signing (macOS text system, no extra software).
+    static let textTypes = ["docx", "doc", "odt", "rtf", "rtfd", "txt", "md", "html", "htm"]
+
+    @MainActor
+    static func pdf(fromDocument url: URL) throws -> Data {
+        let ext = url.pathExtension.lowercased()
+        let text: NSAttributedString
+        switch ext {
+        case "txt", "md":
+            // UTF-8 first; older Serbian Latin files are often Windows-1250
+            let s = try (try? String(contentsOf: url, encoding: .utf8)) ?? String(contentsOf: url, encoding: .windowsCP1250)
+            text = NSAttributedString(string: s, attributes: [.font: NSFont(name: "Helvetica", size: 11) ?? .systemFont(ofSize: 11)])
+        default:
+            let type: NSAttributedString.DocumentType = switch ext {
+            case "docx": .officeOpenXML
+            case "doc": .docFormat
+            case "odt": .openDocument
+            case "rtfd": .rtfd
+            case "html", "htm": .html
+            default: .rtf
+            }
+            text = try NSAttributedString(url: url, options: [.documentType: type], documentAttributes: nil)
+        }
+        guard text.length > 0 else { throw AppError("Dokument „\(url.lastPathComponent)“ je prazan.") }
+        return try pdf(text)
+    }
+
+    /// Paginates attributed text onto A4 pages.
+    @MainActor
+    static func pdf(_ text: NSAttributedString, margin: CGFloat = 56) throws -> Data {
+        let t = NSMutableAttributedString(attributedString: text)
+        // Text without a color would take the system text color, which is white in dark mode
+        t.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: t.length)) { v, r, _ in
+            if v == nil { t.addAttribute(.foregroundColor, value: NSColor.black, range: r) }
+        }
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
+        defer { try? FileManager.default.removeItem(at: out) }
+        let info = NSPrintInfo(dictionary: [.jobSavingURL: out])
+        info.jobDisposition = .save
+        info.paperSize = pageSize
+        info.topMargin = margin; info.bottomMargin = margin; info.leftMargin = margin; info.rightMargin = margin
+        info.horizontalPagination = .fit; info.verticalPagination = .automatic
+        info.isHorizontallyCentered = false; info.isVerticallyCentered = false
+        let width = pageSize.width - 2 * margin
+        let view = NSTextView(frame: NSRect(x: 0, y: 0, width: width, height: 10))
+        view.appearance = NSAppearance(named: .aqua)
+        view.drawsBackground = false
+        view.textContainerInset = .zero
+        view.isVerticallyResizable = true
+        view.maxSize = NSSize(width: width, height: .greatestFiniteMagnitude)
+        view.textStorage?.setAttributedString(t)
+        view.sizeToFit()
+        let op = NSPrintOperation(view: view, printInfo: info)
+        op.showsPrintPanel = false; op.showsProgressPanel = false
+        guard op.run(), let data = try? Data(contentsOf: out), PDFDocument(data: data) != nil else {
+            throw AppError("Dokument nije mogao da se pretvori u PDF.")
+        }
+        return data
+    }
+
+    /// Print dialog for a ready PDF (contract), with the number of copies preset.
+    @MainActor
+    static func print(pdf data: Data, copies: Int = 1) {
+        guard let pdf = PDFDocument(data: data) else { return }
+        let info = NSPrintInfo.shared.copy() as! NSPrintInfo
+        info.dictionary()[NSPrintInfo.AttributeKey.copies] = copies
+        pdf.printOperation(for: info, scalingMode: .pageScaleNone, autoRotate: false)?
+            .runModal(for: NSApp.keyWindow ?? NSWindow(), delegate: nil, didRun: nil, contextInfo: nil)
+    }
 
     /// `instant`: straight to the default printer, no dialog (the "print on read" setting).
     /// Without a default printer the dialog is shown anyway, so the page is never lost silently.

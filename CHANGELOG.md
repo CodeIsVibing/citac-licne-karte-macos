@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.15.0 (2026-12-01)
+
+- **Potpiši dokumente:** više dokumenata odjednom, jednim PIN-om („Potpiši sve“). Pored PDF-a prima Word (.docx, .doc), OpenDocument (.odt), RTF, TXT, Markdown i HTML: dokument se pretvara u PDF pa potpisuje. Svaka potpisana kopija se čuva pored originala i proverava. Pogrešan PIN odmah zaustavlja ceo niz, PIN se nikad ne ponavlja.
+- **Prikaži potpis na stranici** (podrazumevano uključeno): pečat sa imenom, datumom i vrstom potpisa, dole desno na poslednjoj strani. Vidi se u svakom programu i na papiru, a ulazi u potpisani sadržaj.
+- **Ugovori:** pet šablona (kupoprodaja vozila, kupoprodaja stvari, zakup stana, zajam novca, punomoćje). Ubacite kartice bilo kojim redom; strane i vozilo se upisuju sami, uz prikaz koraka. Iznos se ispisuje i slovima. Upozorenje ako prodavac nije vlasnik upisan u saobraćajnoj. Štampa u potrebnom broju primeraka, PDF i pregled.
+- **Prijava gosta:** podaci sa lične karte redom kojim ih traži forma eTurista. Klik kopira podatak i označava sledeći. Plutajući prozor ostaje iznad pregledača i ne preuzima fokus.
+- „Štampaj odmah po čitanju kartice“ radi samo na ekranu čitača, pa ugovori i prijava gosta ne štampaju kartice.
+
 ## v2.14.0 (2026-12-01)
 
 - Nova opcija „Štampaj odmah po čitanju“ (ispod dugmeta „Štampaj“ i u meniju File). Kada je uključena, svaka ubačena kartica se odmah štampa na podrazumevanom štampaču, bez klika i bez prozora za štampu. Namenjeno šalterima i kancelarijama koje štampaju svaku karticu. Ako Mac nema podrazumevani štampač, otvara se uobičajeni prozor za štampu.

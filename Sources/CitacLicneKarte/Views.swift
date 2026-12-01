@@ -2,7 +2,7 @@ import SwiftUI
 import UserNotifications
 
 enum Route: Hashable {
-    case live, firefox, pin, signature, verify, sign
+    case live, firefox, pin, signature, verify, sign, guest, contract
     case doc(UUID)
 }
 
@@ -30,8 +30,10 @@ struct RootView: View {
                     Label(t("Prijava na eUpravu"), systemImage: firefox.systemDriver || firefox.ready ? "checkmark.seal" : "exclamationmark.triangle")
                 }
                 SidebarRow(route: .signature, selection: $monitor.route) { Label(t("Elektronski potpis"), systemImage: "signature") }
-                SidebarRow(route: .sign, selection: $monitor.route) { Label(t("Potpiši PDF"), systemImage: "square.and.pencil") }
+                SidebarRow(route: .sign, selection: $monitor.route) { Label(t("Potpiši dokumente"), systemImage: "square.and.pencil") }
                 SidebarRow(route: .verify, selection: $monitor.route) { Label(t("Provera potpisa"), systemImage: "checkmark.shield") }
+                SidebarRow(route: .contract, selection: $monitor.route) { Label(t("Ugovori"), systemImage: "doc.text") }
+                SidebarRow(route: .guest, selection: $monitor.route) { Label(t("Prijava gosta"), systemImage: "bed.double") }
                 SidebarRow(route: .pin, selection: $monitor.route) { Label(t("Promena PIN-a"), systemImage: "key") }
 
                 if !monitor.history.isEmpty {
@@ -95,6 +97,8 @@ struct RootView: View {
                 case .signature: SignatureView()
                 case .verify: VerifyView()
                 case .sign: SignPDFView()
+                case .guest: GuestView()
+                case .contract: ContractView()
                 case .doc(let id):
                     if let d = monitor.history.first(where: { $0.id == id }) { DocumentView(doc: d, fromHistory: true) }
                     else { LiveView() }
@@ -108,6 +112,8 @@ struct RootView: View {
             if CommandLine.arguments.contains("--show-signature") { monitor.route = .signature }
             if CommandLine.arguments.contains("--show-verify") { monitor.route = .verify }
             if CommandLine.arguments.contains("--show-sign") { monitor.route = .sign }
+            if CommandLine.arguments.contains("--show-guest") { monitor.route = .guest }
+            if CommandLine.arguments.contains("--show-contract") { monitor.route = .contract }
             await updater.checkIfStale()
             // --auto-update: runs the same update as the Ažuriraj button (used to test updates)
             if CommandLine.arguments.contains("--auto-update"), case .available = updater.state {
@@ -334,7 +340,7 @@ struct DocumentView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     actions
                     if !fromHistory {
-                        Toggle(t("Štampaj odmah po čitanju"), isOn: $autoPrint)
+                        Toggle(t("Štampaj odmah po čitanju kartice"), isOn: $autoPrint)
                             .toggleStyle(.checkbox).foregroundStyle(.secondary)
                             .help(t("Svaka ubačena kartica se štampa na podrazumevanom štampaču, bez klika i bez prozora za štampu."))
                     }

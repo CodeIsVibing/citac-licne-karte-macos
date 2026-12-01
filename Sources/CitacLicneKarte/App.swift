@@ -1,5 +1,6 @@
 import SwiftUI
 import CryptoTokenKit
+import PDFKit
 
 @main
 struct CitacApp: App {
@@ -15,6 +16,17 @@ struct CitacApp: App {
         if CommandLine.arguments.contains("--probe") { Probe.run() }
         if let i = CommandLine.arguments.firstIndex(of: "--sign-pdf-with-key"), i + 5 < CommandLine.arguments.count { SignCLI.run(Array(CommandLine.arguments[(i + 1)...])) }
         if let i = CommandLine.arguments.firstIndex(of: "--verify-pdf"), i + 1 < CommandLine.arguments.count { VerifyCLI.run(Array(CommandLine.arguments[(i + 1)...])) }
+        // --contract-pdf <path>: writes a demo lease contract, for checking the layout
+        if let i = CommandLine.arguments.firstIndex(of: "--contract-pdf"), i + 1 < CommandLine.arguments.count,
+           let a = CardMonitor(demo: true).current {
+            let d = ContractDraft()
+            d.start(ContractTemplate.flatLease)
+            d.take(a)
+            d.take(CardDocument(kind: .id, givenName: "Марија", surname: "Марић", personalNumber: "0202992715001", photo: nil, expiry: "", groups: a.groups))
+            d.values = ["address": "Beograd, Krunska 12, stan 7", "flat": "dvosoban stan, 54 m²", "rent": "600", "deposit": "600"]
+            try? d.pdf().write(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
+            exit(0)
+        }
         // --pdf <path>: writes the demo ID printout, for checking the layout
         if let i = CommandLine.arguments.firstIndex(of: "--pdf"), i + 1 < CommandLine.arguments.count,
            let doc = CardMonitor(demo: true).current {
@@ -48,7 +60,7 @@ struct CitacApp: App {
                 .keyboardShortcut("e")
                 .disabled(monitor.history.isEmpty)
                 Toggle(t("Ćirilica"), isOn: $cyrillic)
-                Toggle(t("Štampaj odmah po čitanju"), isOn: $autoPrint)
+                Toggle(t("Štampaj odmah po čitanju kartice"), isOn: $autoPrint)
                 Toggle(t("Otvori aplikaciju kada se ubaci kartica"), isOn: $openOnCardInsert)
                     .onChange(of: openOnCardInsert) { _, _ in CardWatcherAgent.apply() }
                 Toggle(t("Čuvaj listu očitanih do kraja dana"), isOn: $keepHistory)
@@ -139,7 +151,55 @@ enum SelfTest {
         return [UInt8](repeating: 0, count: 6) + [0x78, 0x9C] + [UInt8](try! (der as NSData).compressed(using: .zlib) as Data)
     }
 
+    /// Checks that need the main thread (AppKit text system, views' data), run before the async part.
+    @MainActor static func mainThreadChecks() {
+        var bad: [String] = []
+        func ok(_ c: Bool, _ w: String) { if !c { bad.append(w) } }
+        // Text documents to PDF (Word via the macOS text system, plain text)
+        let tmp = FileManager.default.temporaryDirectory
+        let long = (1...150).map { "Red \($0): Šećer, čokolada, đak, žaba. Ћирилица." }.joined(separator: "\n")
+        let docx = tmp.appendingPathComponent("citac-selftest.docx"), txt = tmp.appendingPathComponent("citac-selftest.txt")
+        let attr = NSAttributedString(string: long)
+        try? attr.data(from: NSRange(location: 0, length: attr.length),
+                       documentAttributes: [.documentType: NSAttributedString.DocumentType.officeOpenXML]).write(to: docx)
+        try? long.write(to: txt, atomically: true, encoding: .utf8)
+        for u in [docx, txt] {
+            let pdf = (try? Output.pdf(fromDocument: u)).flatMap { PDFDocument(data: $0) }
+            ok(pdf.map { $0.pageCount >= 2 && ($0.string ?? "").contains("Šećer") } ?? false, "text to PDF: \(u.pathExtension)")
+            try? FileManager.default.removeItem(at: u)
+        }
+        // Amounts in words
+        ok(ContractText.words(2500) == "dve hiljade petsto", "words 2500: \(ContractText.words(2500))")
+        ok(ContractText.words(21_001) == "dvadeset jedna hiljada jedan", "words 21001: \(ContractText.words(21_001))")
+        ok(ContractText.words(1_250_000) == "jedan milion dvesta pedeset hiljada", "words 1250000")
+        ok(ContractText.words(12_000) == "dvanaest hiljada" && ContractText.words(1000) == "hiljadu", "words 12000/1000")
+        ok(ContractText.amount(5000, currency: "EUR") == "5.000 EUR (slovima: pet hiljada evra)", "amount: \(ContractText.amount(5000, currency: "EUR"))")
+        ok(ContractText.amount(21, currency: "RSD") == "21 dinara (slovima: dvadeset jedan dinar)", "amount RSD")
+        // eTurista order and formats
+        let demo = CardMonitor(demo: true)
+        guard let a = demo.current else { print("FAIL: demo card"); exit(1) }
+        let g = GuestData.items(a)
+        ok(g.first?.value == a.givenName && g.contains { $0.label == "Mesto prebivališta" && $0.value == "BEOGRAD" }
+           && g.contains { $0.label == "Datum rođenja" && $0.value == "01.01.1990" } && g.contains { $0.label == "Pol" && $0.value == "Muški" },
+           "guest items: \(g.map { "\($0.label)=\($0.value)" })")
+        // Contract: same card twice is refused, two people fill both parties, text has the amount in words
+        let draft = ContractDraft()
+        draft.start(ContractTemplate.loan)
+        draft.take(a); draft.take(a)
+        ok(draft.parties.count == 1 && draft.notice != nil, "contract: same card twice")
+        draft.take(CardDocument(kind: .id, givenName: "Марија", surname: "Марић", personalNumber: "0202992715001",
+                                photo: nil, expiry: "01.01.2031.", groups: a.groups))
+        draft.values["amount"] = "2000"
+        let text = (try? draft.pdf()).flatMap { PDFDocument(data: $0)?.string } ?? ""
+        ok(draft.parties.count == 2 && text.contains("UGOVOR O ZAJMU") && text.contains("dve hiljade evra") && text.contains("Marija"),
+           "contract PDF: \(text.prefix(120))")
+        draft.start(ContractTemplate.vehicleSale)
+        ok(draft.missingRole(ContractTemplate.vehicleSale)?.key == "seller", "vehicle contract first step")
+        if !bad.isEmpty { bad.forEach { print("FAIL:", $0) }; print("SELF-TEST FAILED (\(bad.count))"); exit(1) }
+    }
+
     static func run() {
+        MainActor.assumeIsolated { mainThreadChecks() }
         let sem = DispatchSemaphore(value: 0)
         Task.detached {
             var failures = 0
@@ -303,6 +363,13 @@ enum SelfTest {
                         check(all.last?.allGood == true && all.last?.coverage == .wholeDocument && all.dropLast().allSatisfy { $0.integrity == .intact },
                               "sign \(name): \(all.map { "\($0.integrity)/\($0.trust)/\($0.coverage)" })")
                     }
+                    // Visible stamp on the last page keeps the signature whole
+                    let vis = try await PDFSigner.sign(fm.contents(atPath: "Tests/pdf/plain.pdf") ?? Data(), certificate: userDER, name: "Петар Петровић",
+                                                       reason: nil, location: nil, stamp: ["Elektronski potpisao", "Petar Petrović", "Datum", "Elektronski potpis"],
+                                                       extraAnchors: [intCert]) { try await reader.signRaw($0, keyFile: [0x60, 0x05], pin: "1234") }
+                    let visDoc = PDFDocument(data: vis.pdf)
+                    check(vis.check?.allGood == true && visDoc.flatMap { $0.page(at: $0.pageCount - 1) }?.annotations.contains { $0.bounds.width > 100 } == true,
+                          "visible signature")
                     // Wrong PIN uses one try; with one try left the PIN is never sent
                     do { _ = try await reader.signRaw([UInt8](repeating: 1, count: 256), keyFile: [0x60, 0x05], pin: "9999"); check(false, "wrong pin accepted") }
                     catch CardError.pinWrong(let n) { check(n == 2, "wrong pin tries \(n)") }
@@ -399,8 +466,9 @@ enum SignCLI {
                 let fm = FileManager.default
                 guard let pdf = fm.contents(atPath: a[0]), let key = fm.contents(atPath: a[2]), let cert = fm.contents(atPath: a[3]),
                       let anchor = fm.contents(atPath: a[4]).flatMap({ SecCertificateCreateWithData(nil, $0 as CFData) }) else { print("cannot read inputs"); exit(1) }
+                let stamp = CommandLine.arguments.contains("--visible") ? SignatureStamp.lines(name: "Petar Petrović", qualified: true) : nil
                 let r = try await PDFSigner.sign(pdf, certificate: cert, name: "Petar Petrović", reason: "Test potpisa", location: "Beograd",
-                                                 extraAnchors: [anchor], rawSign: softwareSigner(key))
+                                                 stamp: stamp, extraAnchors: [anchor], rawSign: softwareSigner(key))
                 try r.pdf.write(to: URL(fileURLWithPath: a[1]))
                 print("signed:", a[1], "| integrity:", r.check.map { "\($0.integrity)" } ?? "-", "| trust:", r.check.map { "\($0.trust)" } ?? "-")
                 exit(0)

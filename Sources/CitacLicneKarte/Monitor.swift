@@ -94,7 +94,9 @@ final class CardMonitor: ObservableObject {
                 history.insert(doc, at: 0)
                 if case .doc = route { route = .live }
                 state = .read
-                if UserDefaults.standard.bool(forKey: Output.autoPrintKey) {
+                // Only on the reader screen: guest registration and contracts read cards for other work
+                let onReader: Bool = switch route { case nil, .live?, .doc?: true; default: false }
+                if onReader && UserDefaults.standard.bool(forKey: Output.autoPrintKey) {
                     Output.print(doc, cyrillic: Script.isCyrillic, instant: true)
                 }
                 if doc.kind != .medical && doc.kind != .vehicle {

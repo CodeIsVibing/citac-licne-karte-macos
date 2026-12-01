@@ -115,7 +115,7 @@ enum PDFSigner {
     struct Signed { let pdf: Data; let check: PDFSignature? }
 
     static func sign(_ original: Data, certificate der: Data, name: String, reason: String?, location: String?,
-                     extraAnchors: [SecCertificate] = [],
+                     stamp: [String]? = nil, extraAnchors: [SecCertificate] = [],
                      rawSign: ([UInt8]) async throws -> [UInt8]) async throws -> Signed {
         guard let cert = SecCertificateCreateWithData(nil, der as CFData), let key = SecCertificateCopyKey(cert),
               let attrs = SecKeyCopyAttributes(key) as? [String: Any],
@@ -123,7 +123,7 @@ enum PDFSigner {
               let bits = attrs[kSecAttrKeySizeInBits as String] as? Int else {
             throw PDFError.unsupported("sertifikat sa kartice nije RSA")
         }
-        let placeholder = try PDFSignaturePlaceholder.prepare(original, name: name, reason: reason, location: location)
+        let placeholder = try PDFSignaturePlaceholder.prepare(original, name: name, reason: reason, location: location, stamp: stamp)
         let digest = [UInt8](SHA256.hash(data: placeholder.signedData))
         let signedAttrs = CMSBuilder.signedAttributes(contentDigest: digest, signerCert: [UInt8](der))
         let tbs = CMSBuilder.toBeSigned(signedAttrs)

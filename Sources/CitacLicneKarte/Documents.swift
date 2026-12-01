@@ -43,6 +43,13 @@ struct CardDocument: Identifiable, Hashable, Codable {
         certificates?.first { !$0.signingOnly } ?? certificates?.first
     }
 
+    /// First non-empty value among the given field labels.
+    func value(_ labels: String...) -> String {
+        let fields = groups.flatMap(\.fields)
+        for l in labels { if let v = fields.first(where: { $0.label == l })?.value, !v.isEmpty { return v } }
+        return ""
+    }
+
     /// Matches the search text against the name and every field (case and diacritics ignored).
     func matches(_ query: String) -> Bool {
         let q = query.trimmingCharacters(in: .whitespaces)

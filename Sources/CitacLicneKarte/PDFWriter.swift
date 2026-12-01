@@ -1,7 +1,7 @@
-import Foundation
+import AppKit
 
-/// Minimal PDF object model: enough to read the catalog and the first page, and to write an
-/// incremental update that adds an invisible signature field. Streams are never rewritten.
+/// Minimal PDF object model: enough to read the catalog and the first and last page, and to write an
+/// incremental update that adds a signature field (invisible, or a stamp). Streams are never rewritten.
 indirect enum PDFValue: Equatable {
     case raw(String)            // number, boolean, null, string literal or hex string, kept verbatim
     case name(String)           // without the leading slash
@@ -352,6 +352,96 @@ struct PDFDocumentFile {
         }
         throw PDFError.malformed("prva strana")
     }
+
+    /// Object number of the last page (follows the last /Kids entry).
+    func lastPage() throws -> Int {
+        guard let root = trailer["Root"]?.refValue else { throw PDFError.malformed("/Root") }
+        var node = try object(root.0)["Pages"]?.refValue
+        for _ in 0..<32 {
+            guard let (n, _) = node else { break }
+            let obj = try object(n)
+            if obj["Type"] == .name("Page") { return n }
+            guard case .array(let kids)? = try resolve(obj["Kids"]), let k = kids.last?.refValue else { break }
+            node = k
+        }
+        throw PDFError.malformed("poslednja strana")
+    }
+
+    /// Visible area of a page: /CropBox, else /MediaBox, inherited from parent nodes.
+    func pageBox(_ num: Int) throws -> CGRect {
+        var node: PDFValue? = try object(num)
+        for _ in 0..<32 {
+            guard let n = node else { break }
+            if case .array(let a)? = try resolve(n["CropBox"] ?? n["MediaBox"]), a.count == 4 {
+                let v = a.compactMap { Double($0.serialized) }
+                if v.count == 4 { return CGRect(x: min(v[0], v[2]), y: min(v[1], v[3]), width: abs(v[2] - v[0]), height: abs(v[3] - v[1])) }
+            }
+            node = try resolve(n["Parent"])
+        }
+        return CGRect(x: 0, y: 0, width: 595.28, height: 841.89)
+    }
+}
+
+// MARK: - Visible signature stamp
+
+/// The image drawn on the page for a visible signature: a light box with up to four lines
+/// (who signed, when, what kind of signature). Rendered as an image so Cyrillic and Serbian
+/// Latin letters need no embedded font. Size in points; the image is 3x for sharp print.
+enum SignatureStamp {
+    static let size = CGSize(width: 220, height: 62)
+    static let scale = 3
+
+    /// The four lines of the stamp, in the script chosen in the app.
+    static func lines(name: String, qualified: Bool, date: Date = Date()) -> [String] {
+        [t("Elektronski potpisao"), t(name), t("Datum: \(VerifyView.time(date))"),
+         t(qualified ? "Kvalifikovani elektronski potpis" : "Elektronski potpis")]
+    }
+
+    /// RGB and alpha planes, zlib-compressed for /FlateDecode.
+    static func render(_ lines: [String]) -> (rgb: [UInt8], alpha: [UInt8], width: Int, height: Int)? {
+        let w = Int(size.width) * scale, h = Int(size.height) * scale
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
+        let box = CGRect(origin: .zero, size: size).insetBy(dx: 0.5, dy: 0.5)
+        ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 0.9))
+        ctx.addPath(CGPath(roundedRect: box, cornerWidth: 5, cornerHeight: 5, transform: nil)); ctx.fillPath()
+        ctx.setStrokeColor(CGColor(red: 0.16, green: 0.38, blue: 0.68, alpha: 1)); ctx.setLineWidth(0.8)
+        ctx.addPath(CGPath(roundedRect: box, cornerWidth: 5, cornerHeight: 5, transform: nil)); ctx.strokePath()
+        ctx.setFillColor(CGColor(red: 0.16, green: 0.38, blue: 0.68, alpha: 1))
+        ctx.fill(CGRect(x: 6, y: 8, width: 2.5, height: size.height - 16))
+        let styles: [(CGFloat, NSFont.Weight, CGFloat)] = [(7.5, .medium, 0.45), (10.5, .semibold, 0.05), (7.5, .regular, 0.3), (7.5, .regular, 0.3)]
+        var y = size.height - 15
+        for (i, line) in lines.prefix(4).enumerated() {
+            let st = styles[i]
+            let text = NSAttributedString(string: line, attributes: [
+                .font: NSFont.systemFont(ofSize: st.0, weight: st.1),
+                .foregroundColor: NSColor(white: st.2, alpha: 1),
+            ])
+            let ctLine = CTLineCreateWithAttributedString(text)
+            ctx.textPosition = CGPoint(x: 15, y: y)
+            CTLineDraw(ctLine, ctx)
+            y -= i == 0 ? 13 : 11.5
+        }
+        guard let data = ctx.data else { return nil }
+        let px = data.bindMemory(to: UInt8.self, capacity: w * h * 4)
+        var rgb = [UInt8](repeating: 0, count: w * h * 3), alpha = [UInt8](repeating: 0, count: w * h)
+        for i in 0..<(w * h) {
+            let a = Int(px[i * 4 + 3])
+            alpha[i] = UInt8(a)
+            for c in 0..<3 { rgb[i * 3 + c] = a == 0 ? 255 : UInt8(min(255, Int(px[i * 4 + c]) * 255 / a)) }
+        }
+        return (zlib(rgb), zlib(alpha), w, h)
+    }
+
+    /// zlib stream (RFC 1950): Apple's .zlib output is raw DEFLATE, so header and Adler-32 are added here.
+    static func zlib(_ bytes: [UInt8]) -> [UInt8] {
+        let raw = [UInt8]((try? (Data(bytes) as NSData).compressed(using: .zlib) as Data) ?? Data())
+        var a: UInt32 = 1, b: UInt32 = 0
+        for x in bytes { a = (a + UInt32(x)) % 65521; b = (b + a) % 65521 }
+        let adler = b << 16 | a
+        return [0x78, 0x9C] + raw + [UInt8(adler >> 24), UInt8(adler >> 16 & 0xFF), UInt8(adler >> 8 & 0xFF), UInt8(adler & 0xFF)]
+    }
 }
 
 // MARK: - Incremental update with a signature placeholder
@@ -369,40 +459,64 @@ struct PDFSignaturePlaceholder {
         output.subdata(in: 0..<byteRange[1]) + output.subdata(in: byteRange[2]..<byteRange[2] + byteRange[3])
     }
 
-    static func prepare(_ original: Data, name: String, reason: String?, location: String?, date: Date = Date()) throws -> PDFSignaturePlaceholder {
+    /// `stamp`: lines for a visible signature in the bottom right corner of the last page;
+    /// nil keeps the signature invisible (first page, empty rectangle).
+    static func prepare(_ original: Data, name: String, reason: String?, location: String?, date: Date = Date(),
+                        stamp: [String]? = nil) throws -> PDFSignaturePlaceholder {
         let doc = try PDFDocumentFile(original)
         guard let rootRef = doc.trailer["Root"]?.refValue else { throw PDFError.malformed("/Root") }
         var catalog = try doc.object(rootRef.0)
         if catalog["Perms"]?["DocMDP"] != nil || (try? doc.resolve(catalog["Perms"]))?["DocMDP"] != nil {
             throw PDFError.unsupported("dokument je overen tako da ne dozvoljava nove potpise")
         }
-        let pageNum = try doc.firstPage()
+        let pageNum = stamp == nil ? try doc.firstPage() : try doc.lastPage()
         var page = try doc.object(pageNum)
 
         var next = doc.size
         let sigNum = next; next += 1
         let fieldNum = next; next += 1
-        var objects: [(Int, String)] = []
+        var objects: [(Int, [UInt8])] = []
+        func add(_ n: Int, _ body: String) { objects.append((n, latin1(body))) }
 
-        // Widget + field (merged), invisible, on the first page
-        let field: PDFValue = .dict([
+        // Widget + field (merged): invisible on the first page, or a stamp on the last page
+        var widget: [(String, PDFValue)] = [
             ("Type", .name("Annot")), ("Subtype", .name("Widget")), ("FT", .name("Sig")),
             ("T", .raw(literal("Potpis \(Int(date.timeIntervalSince1970))"))), ("V", .ref(sigNum, 0)),
             ("F", .raw("132")), ("Rect", .raw("[0 0 0 0]")), ("P", .ref(pageNum, 0)),
-        ])
-        objects.append((fieldNum, field.serialized))
+        ]
+        if let stamp, let img = SignatureStamp.render(stamp) {
+            // ponytail: ignores /Rotate; a landscape-rotated last page gets the stamp in its unrotated corner
+            let box = try doc.pageBox(pageNum), sz = SignatureStamp.size
+            let x1 = box.maxX - 36 - sz.width, y1 = box.minY + 30
+            let rect = String(format: "[%.2f %.2f %.2f %.2f]", x1, y1, x1 + sz.width, y1 + sz.height)
+            let imgNum = next, maskNum = next + 1, apNum = next + 2; next += 3
+            func image(_ cs: String, _ data: [UInt8], smask: Int?) -> [UInt8] {
+                var d = "<</Type /XObject /Subtype /Image /Width \(img.width) /Height \(img.height) /ColorSpace /\(cs) /BitsPerComponent 8 /Filter /FlateDecode"
+                if let smask { d += " /SMask \(smask) 0 R" }
+                d += " /Length \(data.count)>>\nstream\n"
+                return latin1(d) + data + latin1("\nendstream")
+            }
+            objects.append((imgNum, image("DeviceRGB", img.rgb, smask: maskNum)))
+            objects.append((maskNum, image("DeviceGray", img.alpha, smask: nil)))
+            let draw = String(format: "q %.2f 0 0 %.2f 0 0 cm /Im0 Do Q", sz.width, sz.height)
+            add(apNum, "<</Type /XObject /Subtype /Form /BBox [0 0 \(Int(sz.width)) \(Int(sz.height))] /Resources <</XObject <</Im0 \(imgNum) 0 R>>>> /Length \(draw.utf8.count)>>\nstream\n\(draw)\nendstream")
+            widget = widget.map { k, v in
+                k == "F" ? (k, .raw("4")) : k == "Rect" ? (k, .raw(rect)) : (k, v)
+            } + [("AP", .dict([("N", .ref(apNum, 0))]))]
+        }
+        add(fieldNum, PDFValue.dict(widget).serialized)
 
         // Page /Annots: inline array or a separate array object
         switch page["Annots"] {
         case .ref(let an, _)?:
             guard case .array(let a) = try doc.object(an) else { throw PDFError.malformed("/Annots") }
-            objects.append((an, PDFValue.array(a + [.ref(fieldNum, 0)]).serialized))
+            add(an, PDFValue.array(a + [.ref(fieldNum, 0)]).serialized)
         case .array(let a)?:
             page = page.setting("Annots", .array(a + [.ref(fieldNum, 0)]))
-            objects.append((pageNum, page.serialized))
+            add(pageNum, page.serialized)
         default:
             page = page.setting("Annots", .array([.ref(fieldNum, 0)]))
-            objects.append((pageNum, page.serialized))
+            add(pageNum, page.serialized)
         }
 
         // AcroForm: inline dict or a separate object; /Fields may be its own array object
@@ -411,7 +525,7 @@ struct PDFSignaturePlaceholder {
             switch f["Fields"] {
             case .ref(let fn, _)?:
                 guard case .array(let a) = try doc.object(fn) else { throw PDFError.malformed("/Fields") }
-                objects.append((fn, PDFValue.array(a + [.ref(fieldNum, 0)]).serialized))
+                add(fn, PDFValue.array(a + [.ref(fieldNum, 0)]).serialized)
             case .array(let a)?:
                 f = f.setting("Fields", .array(a + [.ref(fieldNum, 0)]))
             default:
@@ -421,13 +535,13 @@ struct PDFSignaturePlaceholder {
         }
         switch catalog["AcroForm"] {
         case .ref(let fn, _)?:
-            objects.append((fn, try updatedForm(try doc.object(fn)).serialized))
+            add(fn, try updatedForm(try doc.object(fn)).serialized)
         case .some(let inline):
             catalog = catalog.setting("AcroForm", try updatedForm(inline))
-            objects.append((rootRef.0, catalog.serialized))
+            add(rootRef.0, catalog.serialized)
         case nil:
             catalog = catalog.setting("AcroForm", try updatedForm(.dict([])))
-            objects.append((rootRef.0, catalog.serialized))
+            add(rootRef.0, catalog.serialized)
         }
 
         // Signature dictionary with fixed-width placeholders
@@ -438,7 +552,7 @@ struct PDFSignaturePlaceholder {
         if let reason, !reason.isEmpty { sig += " /Reason \(literal(reason))" }
         if let location { sig += " /Location \(literal(location))" }
         sig += ">>"
-        objects.append((sigNum, sig))
+        add(sigNum, sig)
 
         // Write the update
         var out = [UInt8](original)
@@ -446,7 +560,7 @@ struct PDFSignaturePlaceholder {
         var offsets: [(Int, Int)] = []
         for (n, body) in objects.sorted(by: { $0.0 < $1.0 }) {
             offsets.append((n, out.count))
-            out += Array("\(n) 0 obj\n".utf8) + latin1(body) + Array("\nendobj\n".utf8)
+            out += Array("\(n) 0 obj\n".utf8) + body + Array("\nendobj\n".utf8)
         }
         let size = max(doc.size, next)
         var trailerItems: [(String, PDFValue)] = [("Size", .raw("\(size)")), ("Root", .ref(rootRef.0, rootRef.1)), ("Prev", .raw("\(doc.lastXref)"))]

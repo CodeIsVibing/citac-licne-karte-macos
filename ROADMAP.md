@@ -33,6 +33,15 @@ Važno: `NSExtensionPrincipalClass` ne sme biti u Info.plist ekstenzije. Sa njim
 
 Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikacija) i jedan ključ (6005).
 
+## Prodaja i licenca (odluke od 01.12.2026, još nije napravljeno)
+
+- Jedna aplikacija za sve. Plaćene funkcije otključava licencni ključ; nema posebnih verzija programa.
+- **30 dana besplatno**, sa svim funkcijama, bez kartice za plaćanje. Obavezno za svakog novog korisnika.
+- Posle probe besplatno zauvek ostaju čitanje, prikaz, štampa i PDF. Aplikacija nikome ne prestaje da radi usred posla.
+- Dva paketa: **Lični** (cena još nije konačna: 990 ili 1990 dinara godišnje) i **Poslovni** (oko 5990 dinara godišnje po Mac-u: štampa odmah po čitanju kartice, ugovori, prijava gosta, potpis više dokumenata).
+- Pre naplate: izvorni kod u novi privatni repozitorijum. Postojeći javni repozitorijum ostaje za gotove verzije i `install.sh`, jer instalirane aplikacije proveravaju ažuriranja baš tamo (GitHub API bez prijave ne vidi privatne repozitorijume).
+- Otvoreno: servis za plaćanje (Lemon Squeezy ili Payoneer), provera ključa bez interneta, PDV.
+
 ## TODO
 
 - Opis na hover: za svako polje, dugme, prekidač i stavku u bočnoj traci kratak opis čemu služi (`.help(...)`), pisan jednostavno, za ljude koji nisu tehnički potkovani.
@@ -41,6 +50,8 @@ Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikaci
 
 - **Saobraćajna dozvola:** urađeno u v2.3.0 (BER format iz Baš Čelika). Proveriti na pravoj saobraćajnoj sa `--probe` čim bude dostupna.
 - **Overa zdravstvene knjižice sa RFZO-a.** Datum overe se ne upisuje na karticu. Baš Čelik ga preuzima sa `rfzo.rs/api_overa.php` uz ključ sa njihove stranice. Za sada aplikacija nudi link ka proveri na rfzo.rs.
+- **Potpis više dokumenata, Word/ODT/RTF/TXT/HTML u PDF pa potpis, vidljiv pečat potpisa:** urađeno u v2.15.0.
+- **Ugovori iz šablona (vozilo, stvari, zakup stana, zajam, punomoćje) i prijava gosta za eTurista:** urađeno u v2.15.0. Kasnije: sopstveni šabloni firme (Word sa oznakama `{{kupac.ime}}`), firma kao ugovorna strana (PIB, matični broj).
 - **Elektronsko potpisivanje PDF-a:** urađeno u v2.12.0 (PAdES, potpis preko APDU komandi aplikacije, bez keychain-a). Proveriti na pravoj kartici: nova kartica (SCE 8.0) ima jedan sertifikat; da li ima nonRepudiation vidi se u `--probe`.
 - **Provera potpisanog PDF-a:** urađeno u v2.11.0. Dodati korene Halcom, E-Smart i PKS kada se nađu na zvaničnim sajtovima sa objavljenim otiscima.
 - **ePorezi.** Portal traži aplikaciju Smartbox. Baš Čelik ume da je emulira (`internal/smartbox`).
