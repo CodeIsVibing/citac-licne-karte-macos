@@ -39,7 +39,7 @@ Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikaci
 - **30 dana besplatno**, sa svim funkcijama, bez kartice za plaćanje. Obavezno za svakog novog korisnika.
 - Posle probe besplatno zauvek ostaju čitanje, prikaz, štampa i PDF. Aplikacija nikome ne prestaje da radi usred posla.
 - Dva paketa: **Lični** (cena još nije konačna: 990 ili 1990 dinara godišnje) i **Poslovni** (oko 5990 dinara godišnje po Mac-u: štampa odmah po čitanju kartice, ugovori, prijava gosta, potpis više dokumenata).
-- Pre naplate: izvorni kod u novi privatni repozitorijum. Postojeći javni repozitorijum ostaje za gotove verzije i `install.sh`, jer instalirane aplikacije proveravaju ažuriranja baš tamo (GitHub API bez prijave ne vidi privatne repozitorijume).
+- Za vreme testiranja sve ostaje javno (odluka 01.12.2026). Pre naplate: izvorni kod u novi privatni repozitorijum. Postojeći javni repozitorijum ostaje za gotove verzije i `install.sh`, jer instalirane aplikacije proveravaju ažuriranja baš tamo (GitHub API bez prijave ne vidi privatne repozitorijume).
 - Otvoreno: servis za plaćanje (Lemon Squeezy ili Payoneer), provera ključa bez interneta, PDV.
 
 ## TODO
