@@ -38,7 +38,16 @@ Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikaci
 - Jedna aplikacija za sve. Plaćene funkcije otključava licencni ključ; nema posebnih verzija programa.
 - **30 dana besplatno**, sa svim funkcijama, bez kartice za plaćanje. Obavezno za svakog novog korisnika.
 - Posle probe besplatno zauvek ostaju čitanje, prikaz, štampa i PDF. Aplikacija nikome ne prestaje da radi usred posla.
-- Dva paketa: **Lični** (cena još nije konačna: 990 ili 1990 dinara godišnje) i **Poslovni** (oko 5990 dinara godišnje po Mac-u: štampa odmah po čitanju kartice, ugovori, prijava gosta, potpis više dokumenata).
+- **Paketi i cene (odobreno 02.12.2026):**
+
+  | Paket | Cena | Sadrži |
+  |---|---|---|
+  | Besplatno | 0, zauvek | čitanje svih kartica, prikaz, štampa, PDF, kopiranje |
+  | Lični | 1.990 din godišnje, 1 Mac | + prijava na eUpravu jednim klikom, potpis dokumenata sa pečatom, provera potpisa, ugovori, PIN i podsetnik pred istek sertifikata |
+  | Poslovni | 5.990 din godišnje po Mac-u | + štampa odmah po čitanju kartice, prijava gosta (eTurista), potpis više dokumenata odjednom, lista očitanih i izvoz u Excel, račun na firmu (eFaktura) |
+
+  Popust na količinu (Poslovni): 3 do 4 Mac-a 10%, 5 do 9 Mac-ova 20%, 10 i više 30%.
+- **Email sa ključevima posle kupovine:** šablon je gotov (`worker/src/license-email.js`): jedan email, ključevi grupisani po paketu, uz opis šta paket sadrži, uputstvo za aktivaciju i pregled porudžbine sa popustom. Probni primerak: zaštićena ruta `/licenca-pregled` (ključ u ~/Documents/kredencijali). Pre prodaje: slanje sa QoC domena (Cloudflare Email Sending), ne sa dynamiczenpath.com.
 - Za vreme testiranja sve ostaje javno (odluka 01.12.2026). Pre naplate: izvorni kod u novi privatni repozitorijum. Postojeći javni repozitorijum ostaje za gotove verzije i `install.sh`, jer instalirane aplikacije proveravaju ažuriranja baš tamo (GitHub API bez prijave ne vidi privatne repozitorijume).
 - Naplata: Raiffeisen banka, internet plaćanje karticama (korisnik ima poslovni račun, nabavlja ugovor i tehničku dokumentaciju). Za sada prodaja samo u Srbiji, u dinarima. Prodavac: Queen of Compass (paušalac), podaci QoC na stranici i računima. Stranica za kupovinu u početku na QoC domenu.
 - Sve automatski (Cloudflare Worker): cena sa popustom na količinu se računa pre plaćanja, posle uplate se šalje licencni ključ, fiskalni račun i po potrebi eFaktura. Godišnja pretplata preko ponavljajućeg plaćanja sačuvanom karticom (Raiffeisen to navodi među funkcijama; potvrditi u ugovoru sa bankom) ili, rezervno, podsetnik sa linkom za plaćanje pred istek.
@@ -46,6 +55,8 @@ Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikaci
 - Provera ključa bez interneta: otvoreno.
 
 ### TODO za prodaju
+
+- **Objasniti korisniku kako radi fiskalizacija preko odobrenog ESIR-a** (virtuelni PFR Poreske uprave, ESIR sa API-jem, šta se dešava pri svakoj prodaji), pre nego što se pravi.
 
 - **Fiskalni račun za svaku prodaju građanima**, elektronski, poslat mejlom. Sopstveni ESIR bi morao da prođe odobrenje Poreske uprave; jednostavnije je odobreni ESIR sa API-jem (na primer po računu, uz virtuelni PFR Poreske uprave). Razdvojiti fizička lica (fiskalni račun) i firme/preduzetnike (račun sa PIB-om kupca i eFaktura). Šemu potvrditi sa knjigovođom.
 - **eFaktura (SEF) automatski za firme** preko SEF API-ja (API ključ iz SEF naloga QoC).
@@ -57,7 +68,8 @@ Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikaci
 
 - **Promena vlasnika licence (dogovoreno 01.12.2026):** nalog je email adresa, licence (broj Mac-ova) pripadaju nalogu. Prenos licence na drugi Mac radi korisnik sam (odjava starog Mac-a). Promena email adrese naloga uz potvrdu sa obe adrese, na web stranici za kupce, ne u aplikaciji. Popust na količinu se računa po nalogu. Pravi se zajedno sa licencama.
 - **Odluka (01.12.2026): lista očitanih se ne čuva duže od jednog dana.** Opcija „čuvaj 30 dana“ se ne pravi (tuđi lični podaci na Mac-u, mala korist; za čuvanje postoji izvoz u CSV).
-- **Novo ime aplikacije:** kandidat „eŠalter“ (korisniku se dopada, još razmišlja). Provereno 02.12.2026: esalter.rs i ešalter.rs su slobodni, ali „eŠalter“ je već naziv državnog servisa Republičkog geodetskog zavoda (esalter.rgz.gov.rs), a esalter.com od 09.2026. koristi hrvatski servis za poreske obrasce. Rizik od zabune sa državom i spora oko imena.
+- **Slanje ugovora kupcu mejlom iz aplikacije: ne radi se** (odluka 02.12.2026: veći rizik od koristi, ugovor sadrži JMBG i adresu).
+- **Novo ime aplikacije:** korisnik želi ime u stilu „eŠalter“. Slobodni i bez upotrebe u Srbiji (02.12.2026): **ePult** (epult.rs slobodan, epult.com zauzet), **eIsprava** (.rs i .com slobodni), **eLična** (elicna.rs, elična.rs i elicna.com slobodni), mojŠalter (.rs i .com slobodni). Otpada ePečat (državni „e-Pečat u klaudu“). Kandidat „eŠalter“ (korisniku se dopada, još razmišlja). Provereno 02.12.2026: esalter.rs i ešalter.rs su slobodni, ali „eŠalter“ je već naziv državnog servisa Republičkog geodetskog zavoda (esalter.rgz.gov.rs), a esalter.com od 09.2026. koristi hrvatski servis za poreske obrasce. Rizik od zabune sa državom i spora oko imena.
 
 - Opis na hover: za svako polje, dugme, prekidač i stavku u bočnoj traci kratak opis čemu služi (`.help(...)`), pisan jednostavno, za ljude koji nisu tehnički potkovani.
 

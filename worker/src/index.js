@@ -1,6 +1,7 @@
 // Contact form and reader reports from the Mac app, delivered by email.
 // The destination address is a secret (TO), never part of this public repository.
 import { EmailMessage } from "cloudflare:email";
+import { licenseEmail } from "./license-email.js";
 
 const MAX_BODY = 20000;
 // Name in the subject and header; change here when the app gets its final name.
@@ -14,6 +15,7 @@ const KINDS = {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    if (req.method === "POST" && url.pathname === "/licenca-pregled") return previewLicense(req, env);
     if (req.method !== "POST" || url.pathname !== "/poruka") return new Response("Not found", { status: 404 });
 
     const ip = req.headers.get("cf-connecting-ip") || "unknown";
@@ -61,6 +63,25 @@ export default {
   },
 };
 
+// Sends a sample license email to the owner (TO), to check the design. Needs the PREVIEW_KEY secret.
+async function previewLicense(req, env) {
+  if (!env.PREVIEW_KEY || req.headers.get("x-preview-key") !== env.PREVIEW_KEY) return new Response("Not found", { status: 404 });
+  const key = () => Array.from({ length: 4 }, () =>
+    Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b % 32]).join("")).join("-");
+  const now = new Date(), next = new Date(now); next.setFullYear(now.getFullYear() + 1);
+  const d = (x) => x.toLocaleDateString("sr-Latn-RS", { timeZone: "Europe/Belgrade" });
+  const mail = licenseEmail({
+    app: APP, number: "2026-0001", date: d(now), validUntil: d(next),
+    items: [{ pkg: "poslovni", keys: [key(), key(), key()], discount: 10 }, { pkg: "licni", keys: [key()] }],
+    total: Math.round(5990 * 3 * 0.9) + 1990,
+    invoice: "Fiskalni račun je u prilogu ove poruke. Za firme je eFaktura poslata preko SEF-a.",
+    seller: "Prodavac: Queen of Compass · PIB ________ · Leskovac, Srbija",
+  });
+  const raw = mime({ from: env.FROM, to: env.TO, replyTo: "", subject: mail.subject, plain: mail.plain, html: mail.html });
+  await env.MAIL.send(new EmailMessage(env.FROM, env.TO, raw));
+  return json({ ok: true });
+}
+
 function json(o, status = 200) {
   return new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json; charset=utf-8" } });
 }
@@ -88,7 +109,7 @@ function html(kind, text, info, details) {
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #e5e7eb">
       <tr><td style="height:5px;background:${kind.color};font-size:0;line-height:0">&nbsp;</td></tr>
       <tr><td style="padding:24px 28px 6px">
-        <div style="font-size:12px;font-weight:600;color:#6b7280;letter-spacing:.06em;text-transform:uppercase">${esc(APP)}</div>
+        <div style="font-size:14px;font-weight:700;color:#6b7280;letter-spacing:.01em">${esc(APP)}</div>
         <div style="font-size:22px;font-weight:700;color:#111827;margin-top:4px">${esc(kind.label)}</div>
       </td></tr>
       <tr><td style="padding:16px 28px 24px">

@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.18.2 (2026-12-02)
+
+- Worker za poruke: šablon emaila sa licencnim ključevima (ključevi po paketima, opis paketa, uputstvo za aktivaciju, pregled porudžbine sa popustom) i zaštićena ruta za probno slanje. Ime aplikacije u emailovima više se ne piše velikim slovima. Aplikacija se ne menja.
+- ROADMAP: paketi i cene, odluke o prodaji i kandidati za ime.
+
 ## v2.18.1 (2026-12-02)
 
 - Poruke podrške: kratak naslov sa imenom pošiljaoca („Poruka od kupac“), bez dugmeta za odgovor (odgovor ide preko „Reply“), a Mac je opisan čitljivo, na primer „MacBook Air · Apple M1 (MacBookAir10,1)“, bez serijskog broja.
