@@ -314,8 +314,18 @@ enum CertificateAutoSelect {
             CFPreferencesSetAppValue(key, [rule] as CFArray, app as CFString)
             CFPreferencesAppSynchronize(app as CFString)
         }
-        for name in safariNames { SecIdentitySetPreferred(identity, name as CFString, nil) }
+        // Safari's choice lives in the login keychain. Writing it again needs keychain access, and
+        // macOS ties that access of an ad-hoc signed app to one exact build: rewriting it after every
+        // card read asked for the keychain password after every update. Write only for a new card.
+        var cert: SecCertificate?
+        SecIdentityCopyCertificate(identity, &cert)
+        let serial = cert.flatMap { SecCertificateCopySerialNumberData($0, nil) as Data? }?.base64EncodedString() ?? ""
+        guard serial.isEmpty || UserDefaults.standard.string(forKey: safariSerialKey) != serial else { return }
+        let ok = safariNames.allSatisfy { SecIdentitySetPreferred(identity, $0 as CFString, nil) == errSecSuccess }
+        if ok { UserDefaults.standard.set(serial, forKey: safariSerialKey) }
     }
+
+    static let safariSerialKey = "safariPreferredCertificate"
 
     /// Keychain queries for token items go through ctkd to the card and can take seconds.
     @discardableResult
@@ -329,6 +339,7 @@ enum CertificateAutoSelect {
             CFPreferencesAppSynchronize(app as CFString)
         }
         for name in safariNames { SecIdentitySetPreferred(nil, name as CFString, nil) }
+        UserDefaults.standard.removeObject(forKey: safariSerialKey)
     }
 }
 

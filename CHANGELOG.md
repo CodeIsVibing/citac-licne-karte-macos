@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.13.1 (2026-12-01)
+
+- Bočna traka: „Alati“ su iznad liste „Očitano“ i ostaju na mestu, a lista očitanih ima svoj skrol. Ikonice su poravnate.
+- Posle potpisa piše „Uspešno potpisano“ i šta je aplikacija proverila, koja je potpisana kopija, a da je original ostao nepromenjen. Dugmad otvaraju potpisanu kopiju i tako se i zovu.
+- Keychain: izbor sertifikata za Safari se upisuje samo kada se ubaci druga kartica. Ranije se upisivao posle svakog čitanja, pa je macOS posle svakog ažuriranja tražio lozinku keychain-a.
+- Ćirilica: imena programa sa padežnim nastavkom (Finderu, Safariju) ostaju latinicom.
+
 ## v2.13.0 (2026-12-01)
 
 - Pismo cele aplikacije: izbor „Ćirilica / Latinica“ sada menja ceo interfejs, podatke sa kartice, štampu i PDF. Isto podešavanje je i u meniju (Ćirilica). Imena programa (Safari, Firefox, ConsentID…), adrese sajtova i imena fajlova ostaju latinicom. Kopiranje podataka kopira ih onako kako piše na ekranu.

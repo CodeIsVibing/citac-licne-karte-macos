@@ -243,6 +243,7 @@ enum SelfTest {
             check(Script.latin("ЉУБИЦА Њежић, Џаковић") == "LJUBICA Nježić, Džaković", "latin \(Script.latin("ЉУБИЦА Њежић, Џаковић"))")
             check(Script.cyrillic("Prijava u Safari-ju preko eid.gov.rs i ConsentID, fajl test.pdf") == "Пријава у Safari-ју преко eid.gov.rs и ConsentID, фајл test.pdf",
                   "cyrillic keeps names \(Script.cyrillic("Prijava u Safari-ju preko eid.gov.rs i ConsentID, fajl test.pdf"))")
+            check(Script.cyrillic("u Finderu") == "у Finderu" && Script.cyrillic("Mobilna") == "Мобилна", "inflected name \(Script.cyrillic("u Finderu"))")
             check(Script.cyrillic("eUprava") == "еУправа" && Script.latin(Script.cyrillic("Ljubav i džem")) == "Ljubav i džem", "round trip")
             check(CardReader.padPIN("1234") == [0x31, 0x32, 0x33, 0x34, 0, 0, 0, 0], "pin pad")
             check(!CardReader.validPIN("12a4") && CardReader.validPIN("1234") && !CardReader.validPIN("123456789"), "pin validation")

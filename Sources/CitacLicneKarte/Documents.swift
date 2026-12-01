@@ -341,6 +341,7 @@ enum Script {
         func flushWord() {
             if word.isEmpty { return }
             let foreign = keepLatin.contains(word) || word.lowercased().contains(where: { "qwxy".contains($0) })
+                || keepLatin.contains { $0.count >= 5 && word.hasPrefix($0) && word.count - $0.count <= 3 }   // Finderu, Safariju
             out += foreign ? word : convert(word)
             word = ""
         }

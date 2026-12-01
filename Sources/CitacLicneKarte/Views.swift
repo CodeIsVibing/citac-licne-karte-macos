@@ -19,47 +19,58 @@ struct RootView: View {
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
-            List(selection: $monitor.route) {
-                Section {
+            // Fixed part (reader and tools) on top; the read list below scrolls on its own.
+            VStack(alignment: .leading, spacing: 2) {
+                SidebarRow(route: .live, selection: $monitor.route) {
                     Label { Text(t("Čitač")) } icon: { StatusDot(color: monitor.state.color) }
-                        .hoverRow().tag(Route.live)
                 }
+                Text(t("Alati")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    .padding(.horizontal, 10).padding(.top, 12).padding(.bottom, 2)
+                SidebarRow(route: .firefox, selection: $monitor.route) {
+                    Label(t("Prijava na eUpravu"), systemImage: firefox.systemDriver || firefox.ready ? "checkmark.seal" : "exclamationmark.triangle")
+                }
+                SidebarRow(route: .signature, selection: $monitor.route) { Label(t("Elektronski potpis"), systemImage: "signature") }
+                SidebarRow(route: .sign, selection: $monitor.route) { Label(t("Potpiši PDF"), systemImage: "square.and.pencil") }
+                SidebarRow(route: .verify, selection: $monitor.route) { Label(t("Provera potpisa"), systemImage: "checkmark.shield") }
+                SidebarRow(route: .pin, selection: $monitor.route) { Label(t("Promena PIN-a"), systemImage: "key") }
+
                 if !monitor.history.isEmpty {
                     let shown = monitor.history.filter { $0.matches(query) }
-                    Section {
-                        ForEach(shown) { d in
-                            Label {
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(t(d.fullName)).lineLimit(1)
-                                    Text(t(d.kind.rawValue)).font(.caption).foregroundStyle(.secondary)
+                    HStack {
+                        Text(t(query.isEmpty ? "Očitano (\(monitor.history.count))" : "Pronađeno (\(shown.count))"))
+                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Spacer()
+                        Button(t("Isprazni")) { confirmClear = true }
+                            .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)
+                            .help(t("Isprazni listu očitanih"))
+                    }
+                    .padding(.horizontal, 10).padding(.top, 14).padding(.bottom, 2)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(shown) { d in
+                                SidebarRow(route: .doc(d.id), selection: $monitor.route) {
+                                    Label {
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(t(d.fullName)).lineLimit(1)
+                                            Text(t(d.kind.rawValue)).font(.caption).foregroundStyle(.secondary)
+                                        }
+                                    } icon: { Image(systemName: d.kind.symbol) }
                                 }
-                            } icon: { Image(systemName: d.kind.symbol) }
-                            .hoverRow().tag(Route.doc(d.id))
-                            .contextMenu {
-                                Button(t("Ukloni sa liste"), role: .destructive) { monitor.remove(d) }
-                                Button(t("Isprazni listu…"), role: .destructive) { confirmClear = true }
+                                .contextMenu {
+                                    Button(t("Ukloni sa liste"), role: .destructive) { monitor.remove(d) }
+                                    Button(t("Isprazni listu…"), role: .destructive) { confirmClear = true }
+                                }
                             }
                         }
-                    } header: {
-                        HStack {
-                            Text(t(query.isEmpty ? "Očitano (\(monitor.history.count))" : "Pronađeno (\(shown.count))"))
-                            Spacer()
-                            Button(t("Isprazni")) { confirmClear = true }
-                                .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)
-                                .help(t("Isprazni listu očitanih"))
-                                .padding(.trailing, 10)
-                        }
+                        .padding(.bottom, 8)
                     }
-                }
-                Section(t("Alati")) {
-                    Label(t("Prijava na eUpravu"), systemImage: firefox.systemDriver || firefox.ready ? "checkmark.seal" : "exclamationmark.triangle")
-                        .hoverRow().tag(Route.firefox)
-                    Label(t("Elektronski potpis"), systemImage: "signature").hoverRow().tag(Route.signature)
-                    Label(t("Potpiši PDF"), systemImage: "square.and.pencil").hoverRow().tag(Route.sign)
-                    Label(t("Provera potpisa"), systemImage: "checkmark.shield").hoverRow().tag(Route.verify)
-                    Label(t("Promena PIN-a"), systemImage: "key").hoverRow().tag(Route.pin)
+                    .scrollIndicators(.automatic)
+                } else {
+                    Spacer(minLength: 0)
                 }
             }
+            .padding(.horizontal, 10).padding(.top, 6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .searchable(text: $query, placement: .sidebar, prompt: t("Pretraži očitane"))
             .confirmationDialog(t("Isprazniti listu očitanih?"), isPresented: $confirmClear) {
                 Button(t("Isprazni listu"), role: .destructive) { monitor.clearHistory() }
@@ -945,6 +956,42 @@ extension Color {
     /// Blue from the app icon. Primary buttons use it instead of the system accent,
     /// so "Štampaj" never turns red on Macs with a red accent color.
     static let brand = Color(red: 0.16, green: 0.43, blue: 0.93)
+}
+
+// MARK: - Sidebar rows
+
+/// One sidebar item: full-width click target, soft hover, selected state like a native sidebar.
+struct SidebarRow<Content: View>: View {
+    let route: Route
+    @Binding var selection: Route?
+    @ViewBuilder let content: Content
+    @State private var hover = false
+
+    var body: some View {
+        let selected = selection == route
+        Button { selection = route } label: {
+            content
+                .labelStyle(SidebarLabelStyle())
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .background(RoundedRectangle(cornerRadius: 8)
+                    .fill(Color.primary.opacity(selected ? 0.11 : hover ? 0.06 : 0)))
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.3), value: hover)
+    }
+}
+
+/// Icons in a fixed-width column, so every title starts at the same place.
+struct SidebarLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 8) {
+            configuration.icon.frame(width: 20, alignment: .center)
+            configuration.title
+        }
+    }
 }
 
 // MARK: - Sidebar hover

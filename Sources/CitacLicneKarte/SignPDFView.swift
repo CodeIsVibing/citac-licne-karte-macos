@@ -130,23 +130,34 @@ struct SignPDFView: View {
     }
 
     private func result(_ url: URL, _ check: PDFSignature?) -> some View {
-        let v = check.map(VerifyView.verdict)
-        return VStack(alignment: .leading, spacing: 10) {
+        let ok = check?.allGood == true
+        let kind = check?.qualified == true ? "kvalifikovani elektronski potpis" : "elektronski potpis"
+        return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: v?.icon ?? "checkmark.seal.fill").font(.title2).foregroundStyle(v?.color ?? .green)
+                Image(systemName: ok ? "checkmark.seal.fill" : "exclamationmark.triangle.fill").font(.title2).foregroundStyle(ok ? .green : .orange)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(t("Dokument je potpisan")).font(.headline)
-                    Text(t("Sačuvan je kao „\(url.lastPathComponent)“. Potpis je u samom fajlu: vidi se u Adobe Reader-u i u „Provera potpisa“."))
+                    Text(t(ok ? "Uspešno potpisano" : "Potpisano, uz napomenu")).font(.headline)
+                    Text(t(ok ? "Aplikacija je proverila potpisan fajl: \(kind) je ispravan i obuhvata ceo dokument."
+                              : (check.map { VerifyView.verdict($0).text } ?? "Proverite fajl u „Provera potpisa“.")))
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            HStack(spacing: 8) {
-                Button(t("Prikaži u Finderu")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }.buttonStyle(SoftButtonStyle(prominent: true))
-                Button(t("Otvori")) { NSWorkspace.shared.open(url) }.buttonStyle(SoftButtonStyle())
+            VStack(alignment: .leading, spacing: 4) {
+                Label { Text(t("Potpisana kopija: ")) + Text(url.lastPathComponent).bold() } icon: { Image(systemName: "doc.badge.checkmark") }
+                Label(t("Original „\(file?.lastPathComponent ?? "")“ je ostao nepromenjen, u istom folderu."), systemImage: "doc")
+                    .foregroundStyle(.secondary)
             }
+            .font(.callout)
+            HStack(spacing: 8) {
+                Button(t("Prikaži potpisanu kopiju u Finderu")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                    .buttonStyle(SoftButtonStyle(prominent: true))
+                Button(t("Otvori potpisanu kopiju")) { NSWorkspace.shared.open(url) }.buttonStyle(SoftButtonStyle())
+            }
+            Text(t("Potpis je u samom fajlu. Vidi se u Adobe Reader-u i u „Provera potpisa“; Preview ga ne prikazuje."))
+                .font(.caption).foregroundStyle(.tertiary)
         }
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.green.opacity(0.08)))
+        .background(RoundedRectangle(cornerRadius: 10).fill((ok ? Color.green : Color.orange).opacity(0.08)))
     }
 
     // MARK: Actions
