@@ -3,10 +3,12 @@
 import { EmailMessage } from "cloudflare:email";
 
 const MAX_BODY = 20000;
+// Name in the subject and header; change here when the app gets its final name.
+const APP = "eŠalter";
 const KINDS = {
   message: { label: "Poruka", color: "#2563eb" },
   report: { label: "Izveštaj o čitaču", color: "#d97706" },
-  auto: { label: "Automatski izveštaj o čitaču", color: "#7c3aed" },
+  auto: { label: "Automatski izveštaj", color: "#7c3aed" },
 };
 
 export default {
@@ -39,8 +41,9 @@ export default {
       ["Primljeno", when],
     ];
     const details = m.details ? String(m.details).slice(0, 8000) : "";
-    const short = one(text);
-    const subject = `Čitač · ${kind.label}: ${short.slice(0, 60)}${short.length > 60 ? "…" : ""}`;
+    // Short and personal: "eŠalter · Poruka od kupac" (the part of the email before @, else the installation id)
+    const who = reply ? reply.split("@")[0] : `instalacije ${one(m.install) || "nepoznate"}`;
+    const subject = `${APP} · ${kind.label} od ${who}`;
 
     const plain = [
       kind.label.toUpperCase(), "", text, "",
@@ -48,7 +51,7 @@ export default {
       ...(details ? ["", "TEHNIČKI PODACI", details] : []),
     ].join("\n");
 
-    const raw = mime({ from: env.FROM, to: env.TO, replyTo: reply, subject, plain, html: html(kind, text, reply, info, details) });
+    const raw = mime({ from: env.FROM, to: env.TO, replyTo: reply, subject, plain, html: html(kind, text, info, details) });
     try {
       await env.MAIL.send(new EmailMessage(env.FROM, env.TO, raw));
     } catch (e) {
@@ -65,17 +68,13 @@ function json(o, status = 200) {
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 // Table layout and inline styles: what mail apps (Gmail, Apple Mail, Outlook) render reliably.
-function html(kind, text, reply, info, details) {
+function html(kind, text, info, details) {
   const font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
   const rows = info.map(([k, v]) => `
         <tr>
           <td style="padding:7px 0;color:#6b7280;font-size:13px;width:150px;vertical-align:top">${esc(k)}</td>
           <td style="padding:7px 0;color:#111827;font-size:13px;vertical-align:top">${esc(v)}</td>
         </tr>`).join("");
-  const button = reply ? `
-      <tr><td style="padding:0 28px 24px">
-        <a href="mailto:${esc(reply)}" style="display:inline-block;background:${kind.color};color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:8px">Odgovori: ${esc(reply)}</a>
-      </td></tr>` : "";
   const tech = details ? `
       <tr><td style="padding:0 28px 28px">
         <div style="font-size:12px;font-weight:600;color:#6b7280;letter-spacing:.06em;text-transform:uppercase;margin:0 0 8px">Tehnički podaci</div>
@@ -89,18 +88,18 @@ function html(kind, text, reply, info, details) {
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #e5e7eb">
       <tr><td style="height:5px;background:${kind.color};font-size:0;line-height:0">&nbsp;</td></tr>
       <tr><td style="padding:24px 28px 6px">
-        <div style="font-size:12px;font-weight:600;color:#6b7280;letter-spacing:.06em;text-transform:uppercase">Čitač lične karte</div>
+        <div style="font-size:12px;font-weight:600;color:#6b7280;letter-spacing:.06em;text-transform:uppercase">${esc(APP)}</div>
         <div style="font-size:22px;font-weight:700;color:#111827;margin-top:4px">${esc(kind.label)}</div>
       </td></tr>
       <tr><td style="padding:16px 28px 24px">
         <div style="font-size:16px;line-height:1.6;color:#111827;white-space:pre-wrap;word-break:break-word;border-left:3px solid ${kind.color};padding:2px 0 2px 14px">${esc(text)}</div>
-      </td></tr>${button}
+      </td></tr>
       <tr><td style="padding:0 28px 20px">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e5e7eb;padding-top:8px">${rows}
         </table>
       </td></tr>${tech}
     </table>
-    <div style="font-size:11px;color:#9ca3af;margin-top:14px">Poslato iz aplikacije Čitač lične karte</div>
+    <div style="font-size:11px;color:#9ca3af;margin-top:14px">Poslato iz aplikacije ${esc(APP)}. Odgovor ide pošiljaocu (Reply).</div>
   </td></tr>
 </table>
 </body></html>`;
@@ -119,7 +118,7 @@ const word = (s) => `=?UTF-8?B?${b64(s).replace(/\r\n/g, "")}?=`;
 function mime({ from, to, replyTo, subject, plain, html }) {
   const boundary = "b" + crypto.randomUUID().replace(/-/g, "");
   const headers = [
-    `From: ${word("Čitač lične karte")} <${from}>`,
+    `From: ${word(APP)} <${from}>`,
     `To: <${to}>`,
     `Subject: ${word(subject)}`,
     `Message-ID: <${crypto.randomUUID()}@${from.split("@")[1]}>`,

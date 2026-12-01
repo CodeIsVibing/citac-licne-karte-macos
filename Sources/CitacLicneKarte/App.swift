@@ -19,7 +19,7 @@ struct CitacApp: App {
         if let i = CommandLine.arguments.firstIndex(of: "--verify-pdf"), i + 1 < CommandLine.arguments.count { VerifyCLI.run(Array(CommandLine.arguments[(i + 1)...])) }
         // --diagnostics: prints the reader part of a report (what "Pošalji izveštaj" attaches besides card answers)
         if CommandLine.arguments.contains("--diagnostics") {
-            print(CardMonitor.systemReaders()); print(CardMonitor.usbReaders()); exit(0)
+            print(Support.macModel); print(CardMonitor.systemReaders()); print(CardMonitor.usbReaders()); exit(0)
         }
         // --contract-pdf <path>: writes a demo lease contract, for checking the layout
         if let i = CommandLine.arguments.firstIndex(of: "--contract-pdf"), i + 1 < CommandLine.arguments.count,

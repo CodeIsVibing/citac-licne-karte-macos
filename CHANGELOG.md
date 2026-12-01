@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.18.1 (2026-12-02)
+
+- Poruke podrške: kratak naslov sa imenom pošiljaoca („Poruka od kupac“), bez dugmeta za odgovor (odgovor ide preko „Reply“), a Mac je opisan čitljivo, na primer „MacBook Air · Apple M1 (MacBookAir10,1)“, bez serijskog broja.
+
 ## v2.18.0 (2026-12-01)
 
 - **Automatski izveštaj o nepoznatom čitaču ili kartici:** kada kartica nije prepoznata, kada ista kartica više puta ne odgovara u čitaču ili kada je na USB-u uređaj koji liči na čitač a macOS ga ne vidi, aplikacija sama šalje tehnički izveštaj (naziv čitača, ATR, odgovori kartice, USB oznake). Svaki problem se šalje jednom po Mac-u. Podaci sa kartice se ne šalju. Isključuje se u meniju File.

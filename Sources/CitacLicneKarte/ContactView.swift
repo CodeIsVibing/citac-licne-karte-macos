@@ -55,12 +55,27 @@ enum Support {
         }
     }
 
+    /// Readable Mac description: "Mac mini · Apple M4 (Mac16,10)". No serial number or hardware UUID.
     static var macModel: String {
-        var size = 0
-        sysctlbyname("hw.model", nil, &size, nil, 0)
-        var buf = [CChar](repeating: 0, count: max(size, 1))
-        sysctlbyname("hw.model", &buf, &size, nil, 0)
-        return String(cString: buf)
+        func sysctl(_ name: String) -> String {
+            var size = 0
+            sysctlbyname(name, nil, &size, nil, 0)
+            var buf = [CChar](repeating: 0, count: max(size, 1))
+            sysctlbyname(name, &buf, &size, nil, 0)
+            return String(cString: buf)
+        }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/sbin/system_profiler")
+        p.arguments = ["SPHardwareDataType", "-json"]
+        let pipe = Pipe(); p.standardOutput = pipe; p.standardError = Pipe()
+        var name = ""
+        if (try? p.run()) != nil {
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            let items = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["SPHardwareDataType"] as? [[String: Any]]
+            name = items?.first?["machine_name"] as? String ?? ""
+        }
+        return [name, sysctl("machdep.cpu.brand_string")].filter { !$0.isEmpty }.joined(separator: " · ") + " (\(sysctl("hw.model")))"
     }
 }
 
