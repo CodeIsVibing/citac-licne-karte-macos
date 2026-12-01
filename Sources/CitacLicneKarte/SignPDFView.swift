@@ -28,15 +28,15 @@ struct SignPDFView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Potpiši PDF").font(.system(size: 26, weight: .semibold)).tracking(-0.3)
-                    Text("Potpišite PDF sertifikatom sa lične karte. Original ostaje nepromenjen, a potpisana kopija se čuva pored njega.")
+                    Text(t("Potpiši PDF")).font(.system(size: 26, weight: .semibold)).tracking(-0.3)
+                    Text(t("Potpišite PDF sertifikatom sa lične karte. Original ostaje nepromenjen, a potpisana kopija se čuva pored njega."))
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 step(1, "Dokument") { documentStep }
                 step(2, "Lična karta") { cardStep }
                 step(3, "PIN") { pinStep }
                 if let error {
-                    Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                    Label(t(error), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
                 }
                 if let (url, check) = saved { result(url, check) }
             }
@@ -48,10 +48,10 @@ struct SignPDFView: View {
 
     private func step<C: View>(_ n: Int, _ title: String, @ViewBuilder content: () -> C) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Text("\(n)").font(.callout.weight(.semibold).monospacedDigit())
+            Text(t("\(n)")).font(.callout.weight(.semibold).monospacedDigit())
                 .frame(width: 24, height: 24).background(Circle().fill(.quaternary))
             VStack(alignment: .leading, spacing: 8) {
-                Text(title).font(.headline)
+                Text(t(title)).font(.headline)
                 content()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -61,10 +61,10 @@ struct SignPDFView: View {
     private var documentStep: some View {
         HStack(spacing: 12) {
             Image(systemName: file == nil ? "doc.badge.plus" : "doc.richtext").font(.title2).foregroundStyle(.secondary)
-            Text(file?.lastPathComponent ?? "Prevucite PDF ovde ili ga izaberite").lineLimit(1)
+            Text(t(file?.lastPathComponent ?? "Prevucite PDF ovde ili ga izaberite")).lineLimit(1)
                 .foregroundStyle(file == nil ? .secondary : .primary)
             Spacer(minLength: 8)
-            Button(file == nil ? "Izaberi PDF…" : "Promeni…") { choose() }.buttonStyle(SoftButtonStyle())
+            Button(t(file == nil ? "Izaberi PDF…" : "Promeni…")) { choose() }.buttonStyle(SoftButtonStyle())
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 10).fill(dropHover ? Color.brand.opacity(0.08) : Color.primary.opacity(0.03)))
@@ -81,49 +81,49 @@ struct SignPDFView: View {
     @ViewBuilder private var cardStep: some View {
         if let card, let cert {
             VStack(alignment: .leading, spacing: 4) {
-                Text(card.fullName).font(.body.weight(.medium))
-                Text("Sertifikat važi do \(cert.expiryText) · \(cert.issuer)").font(.callout).foregroundStyle(.secondary)
+                Text(t(card.fullName)).font(.body.weight(.medium))
+                Text(t("Sertifikat važi do \(cert.expiryText) · \(cert.issuer)")).font(.callout).foregroundStyle(.secondary)
                 if cert.daysLeft < 0 {
-                    Label("Sertifikat je istekao. Potpis ne bi bio važeći.", systemImage: "xmark.octagon.fill").font(.callout).foregroundStyle(.red)
+                    Label(t("Sertifikat je istekao. Potpis ne bi bio važeći."), systemImage: "xmark.octagon.fill").font(.callout).foregroundStyle(.red)
                 } else if cert.nonRepudiation == true && cert.qualified {
-                    Label("Kvalifikovani elektronski potpis: ista pravna snaga kao svojeručni.", systemImage: "checkmark.seal.fill")
+                    Label(t("Kvalifikovani elektronski potpis: ista pravna snaga kao svojeručni."), systemImage: "checkmark.seal.fill")
                         .font(.callout).foregroundStyle(.green)
                 } else {
-                    Label("Sertifikat na ovoj kartici je namenjen prijavi. Potpis će biti tehnički ispravan, ali možda ne i kvalifikovan. Za kvalifikovani potpis bez rizika koristite potpis u oblaku (Elektronski potpis).",
+                    Label(t("Sertifikat na ovoj kartici je namenjen prijavi. Potpis će biti tehnički ispravan, ali možda ne i kvalifikovan. Za kvalifikovani potpis bez rizika koristite potpis u oblaku (Elektronski potpis)."),
                           systemImage: "exclamationmark.triangle.fill")
                         .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                 }
             }
         } else if card != nil {
-            Label("Čitam sertifikat sa kartice…", systemImage: "hourglass").foregroundStyle(.secondary)
+            Label(t("Čitam sertifikat sa kartice…"), systemImage: "hourglass").foregroundStyle(.secondary)
         } else {
-            Label("Ubacite ličnu kartu u čitač.", systemImage: "creditcard").foregroundStyle(.orange)
+            Label(t("Ubacite ličnu kartu u čitač."), systemImage: "creditcard").foregroundStyle(.orange)
         }
     }
 
     @ViewBuilder private var pinStep: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                SecureField("PIN lične karte", text: $pin)
+                SecureField(t("PIN lične karte"), text: $pin)
                     .textFieldStyle(.roundedBorder).font(.title3.monospacedDigit()).frame(width: 180)
                     .onChange(of: pin) { _, v in
                         let digits = String(v.filter(\.isNumber).prefix(8))
                         if digits != v { pin = digits }
                     }
                     .onSubmit { if canSign { Task { await sign() } } }
-                Button { Task { await sign() } } label: { Label("Potpiši", systemImage: "signature") }
+                Button { Task { await sign() } } label: { Label(t("Potpiši"), systemImage: "signature") }
                     .buttonStyle(SoftButtonStyle(prominent: true)).disabled(!canSign)
                 if working { ProgressView().controlSize(.small) }
             }
-            TextField("Razlog potpisa (nije obavezno), npr. Saglasan sa sadržajem", text: $reason)
+            TextField(t("Razlog potpisa (nije obavezno), npr. Saglasan sa sadržajem"), text: $reason)
                 .textFieldStyle(.roundedBorder).frame(maxWidth: 420)
-            if let t = tries {
-                if t <= 1 {
-                    Text(t == 0 ? "PIN je zaključan. Otključava se u policijskoj upravi."
-                                : "Ostao je 1 pokušaj. Aplikacija ga ne koristi; tačan PIN unesite u „Promena PIN-a“, to vraća brojač na 3.")
+            if let n = tries {
+                if n <= 1 {
+                    Text(t(n == 0 ? "PIN je zaključan. Otključava se u policijskoj upravi."
+                                : "Ostao je 1 pokušaj. Aplikacija ga ne koristi; tačan PIN unesite u „Promena PIN-a“, to vraća brojač na 3."))
                         .font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
-                } else if t == 2 {
-                    Text("Preostala su 2 pokušaja. Proverite PIN pre potpisivanja.").font(.callout).foregroundStyle(.orange)
+                } else if n == 2 {
+                    Text(t("Preostala su 2 pokušaja. Proverite PIN pre potpisivanja.")).font(.callout).foregroundStyle(.orange)
                 }
             }
         }
@@ -135,14 +135,14 @@ struct SignPDFView: View {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: v?.icon ?? "checkmark.seal.fill").font(.title2).foregroundStyle(v?.color ?? .green)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Dokument je potpisan").font(.headline)
-                    Text("Sačuvan je kao „\(url.lastPathComponent)“. Potpis je u samom fajlu: vidi se u Adobe Reader-u i u „Provera potpisa“.")
+                    Text(t("Dokument je potpisan")).font(.headline)
+                    Text(t("Sačuvan je kao „\(url.lastPathComponent)“. Potpis je u samom fajlu: vidi se u Adobe Reader-u i u „Provera potpisa“."))
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
             HStack(spacing: 8) {
-                Button("Prikaži u Finderu") { NSWorkspace.shared.activateFileViewerSelecting([url]) }.buttonStyle(SoftButtonStyle(prominent: true))
-                Button("Otvori") { NSWorkspace.shared.open(url) }.buttonStyle(SoftButtonStyle())
+                Button(t("Prikaži u Finderu")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }.buttonStyle(SoftButtonStyle(prominent: true))
+                Button(t("Otvori")) { NSWorkspace.shared.open(url) }.buttonStyle(SoftButtonStyle())
             }
         }
         .padding(14)

@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.13.0 (2026-12-01)
+
+- Pismo cele aplikacije: izbor „Ćirilica / Latinica“ sada menja ceo interfejs, podatke sa kartice, štampu i PDF. Isto podešavanje je i u meniju (Ćirilica). Imena programa (Safari, Firefox, ConsentID…), adrese sajtova i imena fajlova ostaju latinicom. Kopiranje podataka kopira ih onako kako piše na ekranu.
+- Kada se ubaci kartica, aplikacija se otvara i dolazi u prvi plan i kada već radi u pozadini, pa se odmah vidi da čita karticu. Isključuje se u meniju „Otvori aplikaciju kada se ubaci kartica“.
+- Broj preostalih PIN pokušaja se vidi za karticu koja je u čitaču i kada se otvori iz liste „Očitano“. Čitanje brojača i sertifikata pokušava ponovo dok drajver ne oslobodi čitač, i jedno ne zavisi od drugog.
+- „Isprazni listu“ više ne sklanja karticu koja je trenutno u čitaču.
+- Na ekranu prijave ceo red „Firefox (opciono)“ otvara i zatvara odeljak. Uz sistemski drajver piše preporuka pregledača i zašto Firefox ide posebno.
+- Za potpis PDF-a aplikacija bira kvalifikovani sertifikat kada kartica ima dva.
+
 ## v2.12.0 (2026-12-01)
 
 - Novi ekran „Potpiši PDF“: potpis PDF-a sertifikatom sa lične karte, direktno u aplikaciji. Tri koraka: dokument, lična karta, PIN. Original ostaje nepromenjen, a potpisana kopija se čuva pored njega kao „ime-potpisan.pdf“.

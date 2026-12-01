@@ -21,7 +21,7 @@ struct RootView: View {
         NavigationSplitView(columnVisibility: $columns) {
             List(selection: $monitor.route) {
                 Section {
-                    Label { Text("Čitač") } icon: { StatusDot(color: monitor.state.color) }
+                    Label { Text(t("Čitač")) } icon: { StatusDot(color: monitor.state.color) }
                         .hoverRow().tag(Route.live)
                 }
                 if !monitor.history.isEmpty {
@@ -30,41 +30,41 @@ struct RootView: View {
                         ForEach(shown) { d in
                             Label {
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(d.fullName).lineLimit(1)
-                                    Text(d.kind.rawValue).font(.caption).foregroundStyle(.secondary)
+                                    Text(t(d.fullName)).lineLimit(1)
+                                    Text(t(d.kind.rawValue)).font(.caption).foregroundStyle(.secondary)
                                 }
                             } icon: { Image(systemName: d.kind.symbol) }
                             .hoverRow().tag(Route.doc(d.id))
                             .contextMenu {
-                                Button("Ukloni sa liste", role: .destructive) { monitor.remove(d) }
-                                Button("Isprazni listu…", role: .destructive) { confirmClear = true }
+                                Button(t("Ukloni sa liste"), role: .destructive) { monitor.remove(d) }
+                                Button(t("Isprazni listu…"), role: .destructive) { confirmClear = true }
                             }
                         }
                     } header: {
                         HStack {
-                            Text(query.isEmpty ? "Očitano (\(monitor.history.count))" : "Pronađeno (\(shown.count))")
+                            Text(t(query.isEmpty ? "Očitano (\(monitor.history.count))" : "Pronađeno (\(shown.count))"))
                             Spacer()
-                            Button("Isprazni") { confirmClear = true }
+                            Button(t("Isprazni")) { confirmClear = true }
                                 .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)
-                                .help("Isprazni listu očitanih")
+                                .help(t("Isprazni listu očitanih"))
                                 .padding(.trailing, 10)
                         }
                     }
                 }
-                Section("Alati") {
-                    Label("Prijava na eUpravu", systemImage: firefox.systemDriver || firefox.ready ? "checkmark.seal" : "exclamationmark.triangle")
+                Section(t("Alati")) {
+                    Label(t("Prijava na eUpravu"), systemImage: firefox.systemDriver || firefox.ready ? "checkmark.seal" : "exclamationmark.triangle")
                         .hoverRow().tag(Route.firefox)
-                    Label("Elektronski potpis", systemImage: "signature").hoverRow().tag(Route.signature)
-                    Label("Potpiši PDF", systemImage: "square.and.pencil").hoverRow().tag(Route.sign)
-                    Label("Provera potpisa", systemImage: "checkmark.shield").hoverRow().tag(Route.verify)
-                    Label("Promena PIN-a", systemImage: "key").hoverRow().tag(Route.pin)
+                    Label(t("Elektronski potpis"), systemImage: "signature").hoverRow().tag(Route.signature)
+                    Label(t("Potpiši PDF"), systemImage: "square.and.pencil").hoverRow().tag(Route.sign)
+                    Label(t("Provera potpisa"), systemImage: "checkmark.shield").hoverRow().tag(Route.verify)
+                    Label(t("Promena PIN-a"), systemImage: "key").hoverRow().tag(Route.pin)
                 }
             }
-            .searchable(text: $query, placement: .sidebar, prompt: "Pretraži očitane")
-            .confirmationDialog("Isprazniti listu očitanih?", isPresented: $confirmClear) {
-                Button("Isprazni listu", role: .destructive) { monitor.clearHistory() }
+            .searchable(text: $query, placement: .sidebar, prompt: t("Pretraži očitane"))
+            .confirmationDialog(t("Isprazniti listu očitanih?"), isPresented: $confirmClear) {
+                Button(t("Isprazni listu"), role: .destructive) { monitor.clearHistory() }
             } message: {
-                Text("Svi očitani dokumenti se brišu sa liste i iz ovog Mac-a. Ovo ne može da se vrati.")
+                Text(t("Svi očitani dokumenti se brišu sa liste i iz ovog Mac-a. Ovo ne može da se vrati."))
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
@@ -133,23 +133,23 @@ struct UpdateFooter: View {
             actions.controlSize(.small)
         }
         .frame(maxWidth: .infinity, minHeight: 46, maxHeight: 46, alignment: .leading)
-        .help("Verzija \(Repo.version)")
+        .help(t("Verzija \(Repo.version)"))
     }
 
     @ViewBuilder private var status: some View {
         switch updater.state {
         case .idle:
-            Text("Verzija \(Repo.version)").foregroundStyle(.secondary)
+            Text(t("Verzija \(Repo.version)")).foregroundStyle(.secondary)
         case .checking:
-            HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("Proveravam na GitHub-u…") }.foregroundStyle(.secondary)
+            HStack(spacing: 6) { ProgressView().controlSize(.mini); Text(t("Proveravam na GitHub-u…")) }.foregroundStyle(.secondary)
         case .upToDate:
-            Label("Najnovija verzija (\(Repo.version))", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            Label(t("Najnovija verzija (\(Repo.version))"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
         case .available(let v, _):
-            Label("Nova verzija \(v)", systemImage: "arrow.down.circle.fill").fontWeight(.semibold).foregroundStyle(.blue)
+            Label(t("Nova verzija \(v)"), systemImage: "arrow.down.circle.fill").fontWeight(.semibold).foregroundStyle(.blue)
         case .updating:
-            HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("Instaliram novu verziju…") }
+            HStack(spacing: 6) { ProgressView().controlSize(.mini); Text(t("Instaliram novu verziju…")) }
         case .failed(let msg):
-            Label("Provera nije uspela", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).help(msg)
+            Label(t("Provera nije uspela"), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).help(t(msg))
         }
     }
 
@@ -157,17 +157,17 @@ struct UpdateFooter: View {
         switch updater.state {
         case .available(let v, let notes):
             HStack(spacing: 8) {
-                Button("Ažuriraj") { Task { await updater.update() } }.buttonStyle(SoftButtonStyle(prominent: true))
+                Button(t("Ažuriraj")) { Task { await updater.update() } }.buttonStyle(SoftButtonStyle(prominent: true))
                 if !notes.isEmpty {
-                    Button("Šta je novo") { showNotes = true }.buttonStyle(.link)
+                    Button(t("Šta je novo")) { showNotes = true }.buttonStyle(.link)
                         .popover(isPresented: $showNotes, arrowEdge: .trailing) { ReleaseNotes(version: v, notes: notes) }
                 }
             }
         case .updating, .checking:
-            Button("Proveri ažuriranja") {}.buttonStyle(SoftButtonStyle()).disabled(true)
+            Button(t("Proveri ažuriranja")) {}.buttonStyle(SoftButtonStyle()).disabled(true)
         default:
             Button { Task { await updater.check(manual: true) } } label: {
-                Label("Proveri ažuriranja", systemImage: "arrow.triangle.2.circlepath")
+                Label(t("Proveri ažuriranja"), systemImage: "arrow.triangle.2.circlepath")
             }.buttonStyle(SoftButtonStyle())
         }
     }
@@ -178,9 +178,9 @@ struct ReleaseNotes: View {
     let notes: String
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Šta je novo u verziji \(version)").font(.headline)
+            Text(t("Šta je novo u verziji \(version)")).font(.headline)
             ScrollView {
-                Text((try? AttributedString(markdown: notes, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(notes))
+                Text((try? AttributedString(markdown: t(notes), options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(t(notes)))
                     .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
             }
             .frame(maxHeight: 260)
@@ -264,13 +264,13 @@ struct Prompt: View {
                 .frame(width: 104, height: 104)
                 .background(Circle().fill(tint.opacity(0.1)))
                 .padding(.bottom, 6)
-            Text(title).font(.title2.weight(.semibold))
-            Text(text).font(.body).foregroundStyle(.secondary)
+            Text(t(title)).font(.title2.weight(.semibold))
+            Text(t(text)).font(.body).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center).frame(maxWidth: 380)
             if let action {
-                Button(action.0, action: action.1).buttonStyle(SoftButtonStyle(prominent: true)).padding(.top, 6)
+                Button(t(action.0), action: action.1).buttonStyle(SoftButtonStyle(prominent: true)).padding(.top, 6)
             }
-            if let footnote { Text(footnote).font(.caption).foregroundStyle(.tertiary).padding(.top, 10) }
+            if let footnote { Text(t(footnote)).font(.caption).foregroundStyle(.tertiary).padding(.top, 10) }
         }
         .padding(40)
         .transition(.opacity.combined(with: .scale(scale: 0.98)))
@@ -281,8 +281,8 @@ struct ReadingProgress: View {
     let step: ReadStep
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Čitam karticu").font(.title2.weight(.semibold))
-            Text("Ne vadite karticu dok čitanje traje.").foregroundStyle(.secondary).padding(.bottom, 6)
+            Text(t("Čitam karticu")).font(.title2.weight(.semibold))
+            Text(t("Ne vadite karticu dok čitanje traje.")).foregroundStyle(.secondary).padding(.bottom, 6)
             ForEach(ReadStep.allCases, id: \.self) { s in
                 HStack(spacing: 10) {
                     Group {
@@ -295,7 +295,7 @@ struct ReadingProgress: View {
                         }
                     }
                     .frame(width: 18)
-                    Text(s.title).foregroundStyle(s.rawValue > step.rawValue ? .secondary : .primary)
+                    Text(t(s.title)).foregroundStyle(s.rawValue > step.rawValue ? .secondary : .primary)
                 }
                 .font(.body)
             }
@@ -312,7 +312,7 @@ struct DocumentView: View {
     let doc: CardDocument
     let fromHistory: Bool
     @EnvironmentObject var monitor: CardMonitor
-    @AppStorage("cyrillicPrint") private var cyrillic = true
+    @AppStorage(Script.key) private var cyrillic = false
     @State private var copied: String?
 
     var body: some View {
@@ -322,12 +322,12 @@ struct DocumentView: View {
                 actions
                 if doc.kind == .medical { medicalNote }
                 if doc.kind != .medical && doc.kind != .vehicle,
-                   doc.loginCertificate != nil || (!fromHistory && monitor.pinTries != nil) {
-                    CertificatePanel(doc: doc, pinTries: fromHistory ? nil : monitor.pinTries)
+                   doc.loginCertificate != nil || pinTries != nil {
+                    CertificatePanel(doc: doc, pinTries: pinTries)
                 }
                 ForEach(doc.groups, id: \.self) { g in
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(g.title).font(.headline)
+                        Text(t(g.title)).font(.headline)
                         VStack(spacing: 0) {
                             ForEach(Array(g.fields.enumerated()), id: \.element) { i, f in
                                 if i > 0 { Divider().padding(.leading, 12) }
@@ -338,13 +338,19 @@ struct DocumentView: View {
                         .overlay(RoundedRectangle(cornerRadius: 10).stroke(.separator.opacity(0.6), lineWidth: 0.5))
                     }
                 }
-                Text("Kliknite na podatak da ga kopirate.").font(.caption).foregroundStyle(.tertiary)
+                Text(t("Kliknite na podatak da ga kopirate.")).font(.caption).foregroundStyle(.tertiary)
             }
             .padding(28)
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
         .transition(.opacity)
+    }
+
+    /// PIN counter of the card in the reader, also when this card is opened from the read list.
+    private var pinTries: Int? {
+        guard let c = monitor.current, c.kind == doc.kind, c.personalNumber == doc.personalNumber else { return nil }
+        return monitor.pinTries
     }
 
     private var header: some View {
@@ -362,11 +368,11 @@ struct DocumentView: View {
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(.separator, lineWidth: 0.5))
 
             VStack(alignment: .leading, spacing: 6) {
-                Text(doc.kind.rawValue.uppercased()).font(.caption.weight(.semibold)).tracking(0.6).foregroundStyle(.secondary)
-                Text(doc.fullName).font(.system(size: 26, weight: .semibold)).tracking(-0.3)
+                Text(t(doc.kind.rawValue.uppercased())).font(.caption.weight(.semibold)).tracking(0.6).foregroundStyle(.secondary)
+                Text(t(doc.fullName)).font(.system(size: 26, weight: .semibold)).tracking(-0.3)
                     .textSelection(.enabled)
                 if !doc.personalNumber.isEmpty {
-                    Text(doc.personalNumber).font(.body.monospacedDigit()).foregroundStyle(.secondary).textSelection(.enabled)
+                    Text(t(doc.personalNumber)).font(.body.monospacedDigit()).foregroundStyle(.secondary).textSelection(.enabled)
                 }
                 ValidityChip(doc: doc).padding(.top, 4)
             }
@@ -386,34 +392,34 @@ struct DocumentView: View {
 
     private func actionRow(compact: Bool) -> some View {
         HStack(spacing: compact ? 8 : 10) {
-            Button { Output.print(doc, cyrillic: cyrillic) } label: { Label("Štampaj", systemImage: "printer") }
+            Button { Output.print(doc, cyrillic: cyrillic) } label: { Label(t("Štampaj"), systemImage: "printer") }
                 .buttonStyle(SoftButtonStyle(prominent: true)).keyboardShortcut("p").fixedSize()
             Button { Output.save(Output.pdf(doc, cyrillic: cyrillic), name: doc.fileName, type: "pdf") } label: {
-                Label("Sačuvaj PDF", systemImage: "arrow.down.doc")
+                Label(t("Sačuvaj PDF"), systemImage: "arrow.down.doc")
                     .labelStyle(compact ? AnyLabelStyle(.iconOnly) : AnyLabelStyle(.titleAndIcon))
             }
-            .buttonStyle(SoftButtonStyle()).keyboardShortcut("s").fixedSize().help("Sačuvaj PDF")
+            .buttonStyle(SoftButtonStyle()).keyboardShortcut("s").fixedSize().help(t("Sačuvaj PDF"))
             Button {
-                let text = doc.groups.flatMap(\.fields).map { "\($0.label): \($0.value)" }.joined(separator: "\n")
+                let text = t(doc.groups.flatMap(\.fields).map { "\($0.label): \($0.value)" }.joined(separator: "\n"))
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType: .string)
                 copied = "__all"
             } label: {
-                Label(copied == "__all" ? "Kopirano" : "Kopiraj sve", systemImage: copied == "__all" ? "checkmark" : "doc.on.doc")
+                Label(t(copied == "__all" ? "Kopirano" : "Kopiraj sve"), systemImage: copied == "__all" ? "checkmark" : "doc.on.doc")
                     .labelStyle(compact ? AnyLabelStyle(.iconOnly) : AnyLabelStyle(.titleAndIcon))
             }
-            .buttonStyle(SoftButtonStyle()).fixedSize().help("Kopiraj sve podatke")
+            .buttonStyle(SoftButtonStyle()).fixedSize().help(t("Kopiraj sve podatke"))
             Spacer(minLength: compact ? 8 : 16)
-            if !compact { Text("Pismo štampe:").foregroundStyle(.secondary).fixedSize() }
-            Picker("Štampa", selection: $cyrillic) {
-                Text(compact ? "Ćir" : "Ćirilica").tag(true)
-                Text(compact ? "Lat" : "Latinica").tag(false)
+            if !compact { Text(t("Pismo:")).foregroundStyle(.secondary).fixedSize() }
+            Picker(t("Štampa"), selection: $cyrillic) {
+                Text(t(compact ? "Ćir" : "Ćirilica")).tag(true)
+                Text(t(compact ? "Lat" : "Latinica")).tag(false)
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
-            .help("Pismo kojim su na štampi i u PDF-u ispisani nazivi polja (Prezime, Ime, Datum rođenja…). Podaci sa kartice se uvek štampaju onako kako su upisani na čipu.")
+            .help(t("Pismo cele aplikacije, štampe i PDF-a. Podaci sa kartice se prikazuju istim pismom."))
             if fromHistory {
                 Button(role: .destructive) { monitor.remove(doc); monitor.route = .live } label: { Image(systemName: "trash") }
-                    .buttonStyle(SoftButtonStyle()).fixedSize().help("Ukloni sa liste")
+                    .buttonStyle(SoftButtonStyle()).fixedSize().help(t("Ukloni sa liste"))
             }
         }
     }
@@ -424,13 +430,13 @@ struct DocumentView: View {
         return HStack(alignment: .top, spacing: 10) {
             Image(systemName: "info.circle").foregroundStyle(.blue)
             VStack(alignment: .leading, spacing: 8) {
-                Text("Datum overe na kartici se ne menja kada se knjižica overi. Tačan datum proverite na sajtu RFZO-a: „Провера валидности здравствене исправе“, uz broj kartice (КЗО) i LBO.")
+                Text(t("Datum overe na kartici se ne menja kada se knjižica overi. Tačan datum proverite na sajtu RFZO-a: „Провера валидности здравствене исправе“, uz broj kartice (КЗО) i LBO."))
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
-                    Button("Otvori proveru na rfzo.rs") { NSWorkspace.shared.open(URL(string: "https://rfzo.rs/dobrodosli2")!) }
+                    Button(t("Otvori proveru na rfzo.rs")) { NSWorkspace.shared.open(URL(string: "https://rfzo.rs/dobrodosli2")!) }
                         .buttonStyle(SoftButtonStyle(prominent: true))
-                    Button("Kopiraj broj kartice") { copy(card) }.buttonStyle(SoftButtonStyle()).disabled(card.isEmpty)
-                    Button("Kopiraj LBO") { copy(lbo) }.buttonStyle(SoftButtonStyle()).disabled(lbo.isEmpty)
+                    Button(t("Kopiraj broj kartice")) { copy(card) }.buttonStyle(SoftButtonStyle()).disabled(card.isEmpty)
+                    Button(t("Kopiraj LBO")) { copy(lbo) }.buttonStyle(SoftButtonStyle()).disabled(lbo.isEmpty)
                 }
             }
         }
@@ -453,13 +459,13 @@ struct FieldRow: View {
     var body: some View {
         Button {
             NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(field.value, forType: .string)
+            NSPasteboard.general.setString(t(field.value), forType: .string)
             copied = field.label
             Task { try? await Task.sleep(for: .seconds(1.4)); if copied == field.label { copied = nil } }
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(field.label).foregroundStyle(.secondary).frame(width: 190, alignment: .leading)
-                Text(field.value).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                Text(t(field.label)).foregroundStyle(.secondary).frame(width: 190, alignment: .leading)
+                Text(t(field.value)).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                 Image(systemName: copied == field.label ? "checkmark" : "doc.on.doc")
                     .font(.caption)
                     .foregroundStyle(copied == field.label ? .green : .secondary)
@@ -472,7 +478,7 @@ struct FieldRow: View {
         .buttonStyle(.plain)
         .onHover { hover = $0 }
         .animation(.easeOut(duration: 0.15), value: hover)
-        .help("Kopiraj")
+        .help(t("Kopiraj"))
     }
 }
 
@@ -485,7 +491,7 @@ struct ValidityChip: View {
             if days <= 60 { return ("Ističe za \(days) \(days == 1 ? "dan" : "dana") (\(doc.expiry))", .orange) }
             return ("Važi do \(doc.expiry)", .green)
         }()
-        Label(text, systemImage: color == .green ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+        Label(t(text), systemImage: color == .green ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
             .font(.callout.weight(.medium))
             .foregroundStyle(color)
             .padding(.horizontal, 10).padding(.vertical, 4)
@@ -505,11 +511,11 @@ struct CertificatePanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Prijava na eUpravu").font(.headline)
+            Text(t("Prijava na eUpravu")).font(.headline)
             VStack(alignment: .leading, spacing: 0) {
                 if let c = doc.loginCertificate { certRow(c) }
                 if let c = doc.loginCertificate, pinTries != nil { Divider().padding(.leading, 12) }
-                if let t = pinTries { pinRow(t) }
+                if let n = pinTries { pinRow(n) }
             }
             .background(RoundedRectangle(cornerRadius: 10).fill(.background.secondary))
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(.separator.opacity(0.6), lineWidth: 0.5))
@@ -526,22 +532,22 @@ struct CertificatePanel: View {
                             "Produžite ga pre isteka, u policijskoj upravi na šalteru za lične karte. Posle isteka ne može da se obnovi od kuće.")
             : ("Važi do \(c.expiryText)", .green, nil)
         return row(icon: "checkmark.seal", title: "Sertifikat na čipu") {
-            Text(text).foregroundStyle(color).fontWeight(color == .green ? .regular : .semibold)
-            if let note { Text(note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+            Text(t(text)).foregroundStyle(color).fontWeight(color == .green ? .regular : .semibold)
+            if let note { Text(t(note)).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             if days >= 0 {
                 if let reminder {
-                    Label(reminder, systemImage: "bell.fill").font(.callout).foregroundStyle(.secondary)
+                    Label(t(reminder), systemImage: "bell.fill").font(.callout).foregroundStyle(.secondary)
                 } else {
-                    Button { Task { await setReminder(c) } } label: { Label("Podseti me pre isteka", systemImage: "bell") }
+                    Button { Task { await setReminder(c) } } label: { Label(t("Podseti me pre isteka"), systemImage: "bell") }
                         .buttonStyle(SoftButtonStyle()).controlSize(.small)
                 }
-                if let reminderError { Text(reminderError).font(.callout).foregroundStyle(.orange) }
+                if let reminderError { Text(t(reminderError)).font(.callout).foregroundStyle(.orange) }
             }
         }
     }
 
-    private func pinRow(_ t: Int) -> some View {
-        let (text, color, note): (String, Color, String?) = switch t {
+    private func pinRow(_ n: Int) -> some View {
+        let (text, color, note): (String, Color, String?) = switch n {
         case 0: ("PIN je zaključan", .red, "Otključava se u policijskoj upravi, na šalteru za lične karte.")
         case 1: ("Preostao je 1 pokušaj od 3", .orange,
                  "Još jedan pogrešan unos zaključava PIN. Prijava u Safari-ju, Chrome-u i Brave-u zato ne šalje PIN, da se kartica ne bi zaključala greškom. Ako ste sigurni u PIN, promenite ga u „Promena PIN-a“: tačan unos vraća brojač na 3.")
@@ -549,15 +555,15 @@ struct CertificatePanel: View {
                  "PIN je jednom unet pogrešno. Tačan unos vraća brojač na 3.")
         default: ("Preostalo pokušaja: 3 od 3", .secondary, nil)
         }
-        return row(icon: t == 3 ? "lock.open" : "exclamationmark.lock", title: "PIN") {
-            Text(text).foregroundStyle(color).fontWeight(color == .secondary ? .regular : .semibold)
-            if let note { Text(note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+        return row(icon: n == 3 ? "lock.open" : "exclamationmark.lock", title: "PIN") {
+            Text(t(text)).foregroundStyle(color).fontWeight(color == .secondary ? .regular : .semibold)
+            if let note { Text(t(note)).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
         }
     }
 
     private func row<C: View>(icon: String, title: String, @ViewBuilder content: () -> C) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Label(title, systemImage: icon).foregroundStyle(.secondary).frame(width: 190, alignment: .leading)
+            Label(t(title), systemImage: icon).foregroundStyle(.secondary).frame(width: 190, alignment: .leading)
             VStack(alignment: .leading, spacing: 6, content: content).frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
@@ -591,8 +597,8 @@ struct CertificatePanel: View {
             var when = Calendar.current.dateComponents([.year, .month, .day], from: day)
             when.hour = 10
             let content = UNMutableNotificationContent()
-            content.title = "Sertifikat na ličnoj karti ističe za \(days) dana"
-            content.body = "\(doc.fullName): sertifikat za eUpravu važi do \(c.expiryText). Produžite ga u policijskoj upravi pre isteka."
+            content.title = t("Sertifikat na ličnoj karti ističe za \(days) dana")
+            content.body = t("\(doc.fullName): sertifikat za eUpravu važi do \(c.expiryText). Produžite ga u policijskoj upravi pre isteka.")
             content.sound = .default
             try? await center.add(UNNotificationRequest(identifier: reminderID(c, days), content: content,
                                                         trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
@@ -623,13 +629,16 @@ struct FirefoxView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Prijava ličnom kartom").font(.system(size: 26, weight: .semibold)).tracking(-0.3)
-                    Text("Prijava radi u svakom pregledaču: Safari, Chrome, Brave, Edge i Firefox. Kada portal zatraži PIN, pojavi se prozor za unos.")
+                    Text(t("Prijava ličnom kartom")).font(.system(size: 26, weight: .semibold)).tracking(-0.3)
+                    Text(t("Prijava radi u svakom pregledaču: Safari, Chrome, Brave, Edge i Firefox. Kada portal zatraži PIN, pojavi se prozor za unos."))
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
 
                 Panel {
-                    CheckRow(ok: status.systemDriver, title: "Drajver za ličnu kartu (Safari, Chrome, Brave, Edge)")
+                    CheckRow(ok: status.systemDriver, title: "Sistemski drajver za ličnu kartu (Safari, Chrome, Brave, Edge)")
+                    Text(t("Preporuka: Safari, Chrome ili Brave. Rade odmah, bez lozinke i dodatnog podešavanja. Firefox ne koristi sistemski drajver, nego svoj modul, pa se podešava posebno (dole, „Firefox (opciono)“)."))
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, 44).padding(.trailing, 14).padding(.bottom, 12)
                     Divider().padding(.leading, 44)
                     VStack(alignment: .leading, spacing: 6) {
                         Toggle(isOn: Binding(get: { !autoSelectOff }, set: { on in
@@ -645,23 +654,23 @@ struct FirefoxView: View {
                                 }
                             }
                         })) {
-                            Text("Bez prozora za izbor sertifikata").frame(maxWidth: .infinity, alignment: .leading)
+                            Text(t("Bez prozora za izbor sertifikata")).frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .toggleStyle(.switch)
-                        Text(autoSelectNote ?? "Pregledač odmah koristi sertifikat sa lične karte i traži samo PIN. Posle promene zatvorite pregledač (Cmd + Q) i otvorite ga ponovo.")
+                        Text(t(autoSelectNote ?? "Pregledač odmah koristi sertifikat sa lične karte i traži samo PIN. Posle promene zatvorite pregledač (Cmd + Q) i otvorite ga ponovo."))
                             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.horizontal, 14).padding(.vertical, 12)
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Otvori portal").font(.headline)
+                    Text(t("Otvori portal")).font(.headline)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                         ForEach(portals, id: \.0) { p in
                             Button { NSWorkspace.shared.open(URL(string: p.2)!) } label: {
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(p.0).font(.body.weight(.semibold))
-                                    Text(p.1).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                                    Text(t(p.0)).font(.body.weight(.semibold))
+                                    Text(t(p.1)).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading)
                                 }
                                 .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
                                 .padding(12)
@@ -669,27 +678,40 @@ struct FirefoxView: View {
                             .buttonStyle(CardButtonStyle())
                         }
                     }
-                    Text("Portal se otvara u vašem podrazumevanom pregledaču.").font(.caption).foregroundStyle(.tertiary)
+                    Text(t("Portal se otvara u vašem podrazumevanom pregledaču.")).font(.caption).foregroundStyle(.tertiary)
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Kako se prijavljujete").font(.headline)
+                    Text(t("Kako se prijavljujete")).font(.headline)
                     ForEach(Array([
                         "Ubacite ličnu kartu u čitač.",
                         "Na portalu izaberite prijavu kvalifikovanim elektronskim sertifikatom.",
                         "Unesite PIN lične karte u prozor koji se pojavi.",
                     ].enumerated()), id: \.offset) { i, s in
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text("\(i + 1)").font(.callout.weight(.semibold).monospacedDigit())
+                            Text(t("\(i + 1)")).font(.callout.weight(.semibold).monospacedDigit())
                                 .frame(width: 22, height: 22).background(Circle().fill(.quaternary))
-                            Text(s).fixedSize(horizontal: false, vertical: true)
+                            Text(t(s)).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
 
-                DisclosureGroup(isExpanded: $showFirefox) {
+                // The whole row opens and closes the Firefox section, not only the arrow.
+                Button { withAnimation(.easeOut(duration: 0.3)) { showFirefox.toggle() } } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            .rotationEffect(.degrees(showFirefox ? 90 : 0))
+                        Text(t("Firefox (opciono)")).font(.headline)
+                        Spacer()
+                        Text(t(status.ready ? "Podešen" : "Nije podešen")).font(.callout).foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 8).padding(.horizontal, 10)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).hoverRow()
+                if showFirefox {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Firefox ne koristi drajver sistema, nego svoj modul. Potreban je samo ako se prijavljujete iz Firefox-a.")
+                        Text(t("Firefox ne koristi drajver sistema, nego svoj modul. Potreban je samo ako se prijavljujete iz Firefox-a."))
                             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         Panel {
                             CheckRow(ok: status.firefox, title: "Firefox je instaliran")
@@ -700,25 +722,20 @@ struct FirefoxView: View {
                         }
                         if !status.ready || working {
                             HStack(spacing: 12) {
-                                Button(working ? "Podešavam…" : "Podesi Firefox") { Task { await setup() } }
+                                Button(t(working ? "Podešavam…" : "Podesi Firefox")) { Task { await setup() } }
                                     .buttonStyle(SoftButtonStyle(prominent: true)).disabled(working)
                                 if working { ProgressView().controlSize(.small) }
                             }
-                            Text("macOS traži lozinku ovog Mac-a, jer se podešavanje upisuje za sve korisnike.")
+                            Text(t("macOS traži lozinku ovog Mac-a, jer se podešavanje upisuje za sve korisnike."))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         if let (m, ok) = message {
-                            Label(m, systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                            Label(t(m), systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                                 .foregroundStyle(ok ? .green : .orange).fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    .padding(.top, 10)
-                } label: {
-                    HStack {
-                        Text("Firefox (opciono)").font(.headline)
-                        Spacer()
-                        Text(status.ready ? "Podešen" : "Nije podešen").font(.callout).foregroundStyle(.secondary)
-                    }
+                    .padding(.top, -6)
+                    .transition(.opacity)
                 }
             }
             .padding(28).frame(maxWidth: 720, alignment: .leading).frame(maxWidth: .infinity)
@@ -758,9 +775,9 @@ struct CheckRow: View {
         HStack(spacing: 12) {
             Image(systemName: ok ? "checkmark.circle.fill" : "circle.dashed")
                 .font(.title3).foregroundStyle(ok ? .green : .secondary).frame(width: 20)
-            Text(title)
+            Text(t(title))
             Spacer()
-            Text(ok ? "Spremno" : "Nije podešeno").font(.callout).foregroundStyle(ok ? Color.secondary : Color.orange)
+            Text(t(ok ? "Spremno" : "Nije podešeno")).font(.callout).foregroundStyle(ok ? Color.secondary : Color.orange)
         }
         .padding(.horizontal, 12).padding(.vertical, 11)
     }
@@ -850,15 +867,15 @@ struct PinView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Promena PIN-a").font(.system(size: 26, weight: .semibold)).tracking(-0.3)
-                    Text("PIN lične karte se koristi za prijavu na eUpravu i eFakturu. Važi za karte izdate od 2014.")
+                    Text(t("Promena PIN-a")).font(.system(size: 26, weight: .semibold)).tracking(-0.3)
+                    Text(t("PIN lične karte se koristi za prijavu na eUpravu i eFakturu. Važi za karte izdate od 2014."))
                         .foregroundStyle(.secondary)
                 }
                 if !cardPresent {
-                    Label("Ubacite ličnu kartu u čitač.", systemImage: "creditcard").foregroundStyle(.orange)
+                    Label(t("Ubacite ličnu kartu u čitač."), systemImage: "creditcard").foregroundStyle(.orange)
                 } else {
                     if let tries {
-                        Label(tries == 0 ? "PIN je zaključan." : "Preostalo pokušaja: \(tries) od 3",
+                        Label(t(tries == 0 ? "PIN je zaključan." : "Preostalo pokušaja: \(tries) od 3"),
                               systemImage: tries == 3 ? "lock.open" : "exclamationmark.lock")
                             .foregroundStyle(tries == 3 ? Color.secondary : tries == 0 ? Color.red : Color.orange)
                     }
@@ -866,19 +883,19 @@ struct PinView: View {
                         pinField("Trenutni PIN", $old)
                         pinField("Novi PIN", $new)
                         pinField("Ponovite novi PIN", $repeatNew)
-                        if let e = newError { Text(e).font(.callout).foregroundStyle(.orange) }
+                        if let e = newError { Text(t(e)).font(.callout).foregroundStyle(.orange) }
                     }
                     .frame(maxWidth: 320)
                     HStack(spacing: 12) {
-                        Button("Promeni PIN") { Task { await change() } }
+                        Button(t("Promeni PIN")) { Task { await change() } }
                             .buttonStyle(SoftButtonStyle(prominent: true)).disabled(!canSubmit)
                         if working { ProgressView().controlSize(.small) }
                     }
-                    Text("Posle 3 pogrešna unosa trenutnog PIN-a kartica se zaključava. Proverite PIN pre slanja.")
+                    Text(t("Posle 3 pogrešna unosa trenutnog PIN-a kartica se zaključava. Proverite PIN pre slanja."))
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 if let (m, ok) = message {
-                    Label(m, systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    Label(t(m), systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .foregroundStyle(ok ? .green : .red).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -889,8 +906,8 @@ struct PinView: View {
 
     private func pinField(_ title: String, _ value: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.callout).foregroundStyle(.secondary)
-            SecureField("", text: value).textFieldStyle(.roundedBorder).font(.title3.monospacedDigit())
+            Text(t(title)).font(.callout).foregroundStyle(.secondary)
+            SecureField(t(""), text: value).textFieldStyle(.roundedBorder).font(.title3.monospacedDigit())
                 .onChange(of: value.wrappedValue) { _, v in
                     let digits = String(v.filter(\.isNumber).prefix(8))
                     if digits != v { value.wrappedValue = digits }
@@ -963,26 +980,26 @@ struct SignatureView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Elektronski potpis").font(.system(size: 26, weight: .semibold)).tracking(-0.3)
-                    Text("Država besplatno daje kvalifikovani elektronski potpis u oblaku. Njime potpisujete dokumente bez dodatnog čitača ili kartice, a potpis ima istu pravnu snagu kao svojeručni.")
+                    Text(t("Elektronski potpis")).font(.system(size: 26, weight: .semibold)).tracking(-0.3)
+                    Text(t("Država besplatno daje kvalifikovani elektronski potpis u oblaku. Njime potpisujete dokumente bez dodatnog čitača ili kartice, a potpis ima istu pravnu snagu kao svojeručni."))
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
 
                 HStack(spacing: 10) {
                     Button { NSWorkspace.shared.open(URL(string: "https://cloud.eid.gov.rs/")!) } label: {
-                        Label("Otvori potpis u oblaku", systemImage: "signature")
+                        Label(t("Otvori potpis u oblaku"), systemImage: "signature")
                     }
                     .buttonStyle(SoftButtonStyle(prominent: true))
-                    Button("Saznajte više") { NSWorkspace.shared.open(URL(string: "https://cloud.eid.gov.rs/ca")!) }
+                    Button(t("Saznajte više")) { NSWorkspace.shared.open(URL(string: "https://cloud.eid.gov.rs/ca")!) }
                         .buttonStyle(SoftButtonStyle())
                 }
 
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "square.and.pencil").foregroundStyle(Color.brand)
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("PDF možete da potpišete i ličnom kartom, direktno u ovoj aplikaciji, bez portala.")
+                        Text(t("PDF možete da potpišete i ličnom kartom, direktno u ovoj aplikaciji, bez portala."))
                             .fixedSize(horizontal: false, vertical: true)
-                        Button("Potpiši PDF ličnom kartom") { monitor.route = .sign }.buttonStyle(SoftButtonStyle()).controlSize(.small)
+                        Button(t("Potpiši PDF ličnom kartom")) { monitor.route = .sign }.buttonStyle(SoftButtonStyle()).controlSize(.small)
                     }
                 }
                 .font(.callout).padding(12)
@@ -999,7 +1016,7 @@ struct SignatureView: View {
                     "Sačuvajte potpisan dokument i pošaljite ga kome treba.",
                 ])
 
-                Label("Potpis u oblaku radi bez obzira na to koju ličnu kartu imate, i kada na kartici postoji samo sertifikat za prijavu.",
+                Label(t("Potpis u oblaku radi bez obzira na to koju ličnu kartu imate, i kada na kartici postoji samo sertifikat za prijavu."),
                       systemImage: "info.circle")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 
@@ -1011,12 +1028,12 @@ struct SignatureView: View {
 
     private func steps(_ title: String, _ items: [String]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.headline)
+            Text(t(title)).font(.headline)
             ForEach(Array(items.enumerated()), id: \.offset) { i, s in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text("\(i + 1)").font(.callout.weight(.semibold).monospacedDigit())
+                    Text(t("\(i + 1)")).font(.callout.weight(.semibold).monospacedDigit())
                         .frame(width: 22, height: 22).background(Circle().fill(.quaternary))
-                    Text(s).fixedSize(horizontal: false, vertical: true)
+                    Text(t(s)).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
@@ -1078,8 +1095,8 @@ struct SignatureGuide: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Šta mi treba?").font(.headline)
-            Text("Izaberite šta vam se dešava.").font(.callout).foregroundStyle(.secondary)
+            Text(t("Šta mi treba?")).font(.headline)
+            Text(t("Izaberite šta vam se dešava.")).font(.callout).foregroundStyle(.secondary)
             VStack(spacing: 0) {
                 ForEach(Array(Self.items.enumerated()), id: \.element.id) { i, item in
                     if i > 0 { Divider().padding(.leading, 40) }
@@ -1099,7 +1116,7 @@ struct SignatureGuide: View {
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: item.icon).frame(width: 18).foregroundStyle(Color.brand)
-                    Text(item.title).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(t(item.title)).frame(maxWidth: .infinity, alignment: .leading)
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(isOpen ? 90 : 0))
                 }
@@ -1110,12 +1127,12 @@ struct SignatureGuide: View {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(Array(item.steps.enumerated()), id: \.offset) { n, step in
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text("\(n + 1).").font(.callout.monospacedDigit()).foregroundStyle(.secondary).frame(width: 18, alignment: .trailing)
-                            Text(step).font(.callout).fixedSize(horizontal: false, vertical: true)
+                            Text(t("\(n + 1).")).font(.callout.monospacedDigit()).foregroundStyle(.secondary).frame(width: 18, alignment: .trailing)
+                            Text(t(step)).font(.callout).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     if let (label, url) = item.link {
-                        Button(label) { NSWorkspace.shared.open(URL(string: url)!) }
+                        Button(t(label)) { NSWorkspace.shared.open(URL(string: url)!) }
                             .buttonStyle(SoftButtonStyle()).controlSize(.small).padding(.top, 2)
                     }
                 }

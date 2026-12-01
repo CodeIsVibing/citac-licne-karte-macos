@@ -105,16 +105,21 @@ final class CardMonitor: ObservableObject {
     }
 
     /// Certificates and the PIN counter, read in a second session so the personal data shows first.
-    /// The card driver reads the same card right after insertion, so one retry covers a busy reader.
+    /// The card driver reads the same card right after insertion, so a busy reader is retried.
+    /// Each part is kept on its own: a failed certificate read does not hide the PIN counter.
     private func loadCertificatesAndPIN(for id: UUID) async {
-        for attempt in 0..<2 {
-            if attempt > 0 { try? await Task.sleep(for: .seconds(2)) }
+        var needCerts = true, needPIN = true
+        for attempt in 0..<5 where needCerts || needPIN {
+            if attempt > 0 { try? await Task.sleep(for: .seconds(1.5)) }
             guard current?.id == id else { return }
-            guard let (certs, tries) = try? await withCard({ r in (try await r.certificates(), try await r.pinTriesLeft()) }) else { continue }
-            pinTries = tries
-            if let i = history.firstIndex(where: { $0.id == id }) { history[i].certificates = certs }
-            if current?.id == id { current?.certificates = certs }
-            return
+            if needPIN, let t = try? await withCard({ try await $0.pinTriesLeft() }) {
+                pinTries = t; needPIN = false
+            }
+            if needCerts, let certs = try? await withCard({ try await $0.certificates() }), !certs.isEmpty {
+                if let i = history.firstIndex(where: { $0.id == id }) { history[i].certificates = certs }
+                if current?.id == id { current?.certificates = certs }
+                needCerts = false
+            }
         }
     }
 
@@ -155,8 +160,10 @@ final class CardMonitor: ObservableObject {
         if route == .doc(doc.id) { route = .live }
     }
 
+    /// Empties the read list. The card in the reader stays on screen.
     func clearHistory() {
-        history.removeAll(); current = nil; route = .live
+        history.removeAll()
+        if case .doc = route { route = .live }
     }
 
     // MARK: Demo data for screenshots (--demo). All values are invented.

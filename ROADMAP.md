@@ -33,6 +33,10 @@ Važno: `NSExtensionPrincipalClass` ne sme biti u Info.plist ekstenzije. Sa njim
 
 Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikacija) i jedan ključ (6005).
 
+## TODO
+
+- Opis na hover: za svako polje, dugme, prekidač i stavku u bočnoj traci kratak opis čemu služi (`.help(...)`), pisan jednostavno, za ljude koji nisu tehnički potkovani.
+
 ## Sledeće funkcije
 
 - **Saobraćajna dozvola:** urađeno u v2.3.0 (BER format iz Baš Čelika). Proveriti na pravoj saobraćajnoj sa `--probe` čim bude dostupna.

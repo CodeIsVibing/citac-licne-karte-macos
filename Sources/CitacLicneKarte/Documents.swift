@@ -34,7 +34,8 @@ struct CardDocument: Identifiable, Hashable, Codable {
 
     /// The certificate for signing documents: the non-repudiation one when the card has it.
     var signingCertificate: CertInfo? {
-        certificates?.first { $0.nonRepudiation == true } ?? certificates?.first
+        certificates?.first { $0.nonRepudiation == true && $0.qualified }
+            ?? certificates?.first { $0.nonRepudiation == true } ?? certificates?.first
     }
 
     /// The certificate used for eUprava login (the one without non-repudiation, when there are two).
@@ -286,7 +287,11 @@ enum VehicleCard {
 
 // MARK: - Cyrillic labels and CSV
 
+/// Serbian Latin <-> Cyrillic. The whole app (and the printout) follows one setting, "uiCyrillic".
 enum Script {
+    static let key = "uiCyrillic"
+    static var isCyrillic: Bool { UserDefaults.standard.bool(forKey: key) }
+
     private static let digraphs = ["Lj": "Љ", "LJ": "Љ", "lj": "љ", "Nj": "Њ", "NJ": "Њ", "nj": "њ", "Dž": "Џ", "DŽ": "Џ", "dž": "џ"]
     private static let letters: [Character: String] = [
         "A": "А", "B": "Б", "V": "В", "G": "Г", "D": "Д", "Đ": "Ђ", "E": "Е", "Ž": "Ж", "Z": "З", "I": "И",
@@ -296,14 +301,76 @@ enum Script {
         "j": "ј", "k": "к", "l": "л", "m": "м", "n": "н", "o": "о", "p": "п", "r": "р", "s": "с", "t": "т",
         "ć": "ћ", "u": "у", "f": "ф", "h": "х", "c": "ц", "č": "ч", "š": "ш",
     ]
+    private static let toLatin: [Character: String] = {
+        var m: [Character: String] = [:]
+        for (k, v) in letters { m[Character(v)] = String(k) }
+        m["Љ"] = "Lj"; m["љ"] = "lj"; m["Њ"] = "Nj"; m["њ"] = "nj"; m["Џ"] = "Dž"; m["џ"] = "dž"
+        return m
+    }()
+    /// Names of programs, formats and services that stay in Latin script in Cyrillic text.
+    private static let keepLatin: Set<String> = [
+        "Safari", "Chrome", "Brave", "Edge", "Firefox", "Vivaldi", "Adobe", "Reader", "Finder", "Mac", "macOS", "GitHub",
+        "ConsentID", "Excel", "CSV", "PDF", "PAdES", "CMS", "eID", "ID", "CA", "OK", "Cmd", "Launchpad", "Terminal",
+        "System", "Settings", "Notifications", "Always", "Allow", "Shut", "Down", "Preview", "SEF", "RFZO", "Mobi", "SMS",
+    ]
 
-    /// Serbian Latin to Cyrillic. Used for printed labels only; card data is printed as stored.
+    /// Text in the script the user picked. Card data is converted too.
+    static func ui(_ s: String) -> String { isCyrillic ? cyrillic(s) : latin(s) }
+
+    /// Serbian Cyrillic to Latin (Љ Њ Џ become LJ NJ DŽ inside upper-case words).
+    static func latin(_ s: String) -> String {
+        guard s.unicodeScalars.contains(where: { (0x0400...0x04FF).contains($0.value) }) else { return s }
+        let chars = Array(s)
+        var out = ""
+        for (i, c) in chars.enumerated() {
+            guard var l = toLatin[c] else { out.append(c); continue }
+            if l.count == 2 || l == "Dž", c.isUppercase {
+                let nextUpper = i + 1 < chars.count && chars[i + 1].isUppercase
+                let prevUpper = i > 0 && chars[i - 1].isUppercase
+                if nextUpper || (prevUpper && !(i + 1 < chars.count && chars[i + 1].isLowercase)) { l = l.uppercased() }
+            }
+            out += l
+        }
+        return out
+    }
+
+    /// Serbian Latin to Cyrillic. Web addresses, file names and the names in `keepLatin` stay as they are,
+    /// and so does any word with q, w, x or y (a foreign word).
     static func cyrillic(_ s: String) -> String {
-        var w = s
-        for (k, v) in digraphs { w = w.replacingOccurrences(of: k, with: v) }
-        return String(w.flatMap { letters[$0] ?? String($0) })
+        var out = "", word = "", chunk = ""
+        func flushWord() {
+            if word.isEmpty { return }
+            let foreign = keepLatin.contains(word) || word.lowercased().contains(where: { "qwxy".contains($0) })
+            out += foreign ? word : convert(word)
+            word = ""
+        }
+        func flushChunk() {
+            // A chunk is a run without spaces: keep addresses, files and e-mail as they are.
+            let isAddress = chunk.contains("/") || chunk.contains("@") || chunk.range(of: #"[A-Za-z]\.[A-Za-z]"#, options: .regularExpression) != nil
+            if isAddress { out += chunk } else {
+                for c in chunk {
+                    if c.isLetter, c.unicodeScalars.allSatisfy({ $0.value < 0x0400 }) { word.append(c) } else { flushWord(); out.append(c) }
+                }
+                flushWord()
+            }
+            chunk = ""
+        }
+        for c in s {
+            if c.isWhitespace { flushChunk(); out.append(c) } else { chunk.append(c) }
+        }
+        flushChunk()
+        return out
+    }
+
+    private static func convert(_ w: String) -> String {
+        var x = w
+        for (k, v) in digraphs { x = x.replacingOccurrences(of: k, with: v) }
+        return String(x.flatMap { letters[$0] ?? String($0) })
     }
 }
+
+/// Shorthand for views: text in the script the user picked.
+func t(_ s: String) -> String { Script.ui(s) }
 
 enum CSV {
     /// Excel in Serbian locale expects ";" and a UTF-8 BOM.

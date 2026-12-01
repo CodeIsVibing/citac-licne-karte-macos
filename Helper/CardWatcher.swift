@@ -1,11 +1,11 @@
 // citac-licne-karte-macos-card-watcher
 // Tiny background agent (LaunchAgent rs.citac-licne-karte-macos.card-watcher).
-// Opens "Čitač lične karte" when a card is inserted and the app is not running.
-// Event driven (KVO on smart card slots), no polling. Never steals focus from a running app.
+// Opens "Čitač lične karte" and brings it to the front when a card is inserted, also when the
+// app already runs in the background, so people see right away that the card is being read.
+// Event driven (KVO on smart card slots), no polling. Turned off with the app's menu setting.
 import AppKit
 import CryptoTokenKit
 
-let appBundleID = "rs.codeisvibing.citac-licne-karte"
 // The helper lives in <App>.app/Contents/Helpers/
 let appURL = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -45,7 +45,7 @@ final class Watcher {
         let before = lastState[name]
         lastState[name] = state
         guard state == .validCard || state == .probing, before == .empty || before == .missing else { return }
-        guard NSRunningApplication.runningApplications(withBundleIdentifier: appBundleID).isEmpty else { return }
+        // A running app gets a reopen event: SwiftUI shows its window again if it was closed.
         let cfg = NSWorkspace.OpenConfiguration()
         cfg.activates = true
         NSWorkspace.shared.openApplication(at: appURL, configuration: cfg)

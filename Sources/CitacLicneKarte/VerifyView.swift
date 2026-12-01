@@ -13,13 +13,13 @@ struct VerifyView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Provera potpisa").font(.system(size: 26, weight: .semibold)).tracking(-0.3)
-                    Text("Proverite ko je potpisao PDF, kada, i da li je dokument menjan posle potpisa. Prepoznaje potpise ličnom kartom (MUP), potpis u oblaku (eID) i sertifikate Pošte.")
+                    Text(t("Provera potpisa")).font(.system(size: 26, weight: .semibold)).tracking(-0.3)
+                    Text(t("Proverite ko je potpisao PDF, kada, i da li je dokument menjan posle potpisa. Prepoznaje potpise ličnom kartom (MUP), potpis u oblaku (eID) i sertifikate Pošte."))
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 dropZone
                 if working {
-                    HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Proveravam potpis…").foregroundStyle(.secondary) }
+                    HStack(spacing: 8) { ProgressView().controlSize(.small); Text(t("Proveravam potpis…")).foregroundStyle(.secondary) }
                 }
                 if let results, let file, !working { report(results, file) }
             }
@@ -35,8 +35,8 @@ struct VerifyView: View {
     private var dropZone: some View {
         VStack(spacing: 10) {
             Image(systemName: "doc.badge.ellipsis").font(.system(size: 30, weight: .light)).foregroundStyle(.secondary)
-            Text(file == nil ? "Prevucite potpisan PDF ovde" : "Prevucite drugi PDF ovde").font(.headline)
-            Button { choose() } label: { Label("Izaberi PDF…", systemImage: "folder") }
+            Text(t(file == nil ? "Prevucite potpisan PDF ovde" : "Prevucite drugi PDF ovde")).font(.headline)
+            Button { choose() } label: { Label(t("Izaberi PDF…"), systemImage: "folder") }
                 .buttonStyle(SoftButtonStyle(prominent: file == nil))
         }
         .frame(maxWidth: .infinity).padding(.vertical, 26)
@@ -53,14 +53,14 @@ struct VerifyView: View {
 
     @ViewBuilder private func report(_ sigs: [PDFSignature], _ file: URL) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label(file.lastPathComponent, systemImage: "doc.richtext").font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            Label(t(file.lastPathComponent), systemImage: "doc.richtext").font(.callout).foregroundStyle(.secondary).lineLimit(1)
             if sigs.isEmpty {
                 verdict(icon: "minus.circle", color: .secondary, title: "U ovom PDF-u nema elektronskog potpisa",
                         text: "Skeniran ili nacrtan potpis na papiru nije elektronski potpis. Dokument potpisan elektronski nosi potpis u samom fajlu.")
             }
             ForEach(Array(sigs.enumerated()), id: \.element.id) { i, s in card(s, number: sigs.count > 1 ? i + 1 : nil) }
             if !sigs.isEmpty {
-                Text("Opoziv sertifikata se proverava preko interneta kada je veza dostupna.").font(.caption).foregroundStyle(.tertiary)
+                Text(t("Opoziv sertifikata se proverava preko interneta kada je veza dostupna.")).font(.caption).foregroundStyle(.tertiary)
             }
         }
     }
@@ -90,16 +90,16 @@ struct VerifyView: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon).font(.title2).foregroundStyle(color)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.headline)
-                Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(t(title)).font(.headline)
+                Text(t(text)).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
     private func row(_ label: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(label).foregroundStyle(.secondary).frame(width: 170, alignment: .leading)
-            Text(value).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+            Text(t(label)).foregroundStyle(.secondary).frame(width: 170, alignment: .leading)
+            Text(t(value)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
     }

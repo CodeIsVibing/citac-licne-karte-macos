@@ -7,6 +7,7 @@ struct CitacApp: App {
     @StateObject private var updater = Updater()
     @AppStorage("keepHistory") private var keepHistory = true
     @AppStorage("openOnCardInsert") private var openOnCardInsert = true
+    @AppStorage(Script.key) private var cyrillic = false
 
     init() {
         if CommandLine.arguments.contains("--self-test") { SelfTest.run() }
@@ -16,7 +17,7 @@ struct CitacApp: App {
         // --pdf <path>: writes the demo ID printout, for checking the layout
         if let i = CommandLine.arguments.firstIndex(of: "--pdf"), i + 1 < CommandLine.arguments.count,
            let doc = CardMonitor(demo: true).current {
-            try? Output.pdf(doc, cyrillic: true).write(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
+            try? Output.pdf(doc, cyrillic: Script.isCyrillic).write(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
             exit(0)
         }
         NSApplication.shared.setActivationPolicy(.regular)
@@ -27,6 +28,7 @@ struct CitacApp: App {
     var body: some Scene {
         Window("Čitač lične karte", id: "main") {
             RootView()
+                .id(cyrillic)   // one setting re-renders every screen in the chosen script
                 .environmentObject(monitor)
                 .environmentObject(updater)
                 .frame(minWidth: 820, minHeight: 560)
@@ -34,21 +36,22 @@ struct CitacApp: App {
         .defaultSize(width: 980, height: 680)
         .commands {
             CommandGroup(replacing: .appInfo) {
-                Button("O aplikaciji Čitač lične karte") { About.show() }
-                Button("Proveri ažuriranja…") { Task { await updater.check(manual: true) } }
+                Button(t("O aplikaciji Čitač lične karte")) { About.show() }
+                Button(t("Proveri ažuriranja…")) { Task { await updater.check(manual: true) } }
             }
             CommandGroup(replacing: .newItem) {}
             CommandGroup(after: .importExport) {
-                Button("Izvezi očitane u Excel (CSV)…") {
+                Button(t("Izvezi očitane u Excel (CSV)…")) {
                     Output.save(CSV.make(monitor.history), name: "ocitani-dokumenti", type: "csv")
                 }
                 .keyboardShortcut("e")
                 .disabled(monitor.history.isEmpty)
-                Toggle("Otvori aplikaciju kada se ubaci kartica", isOn: $openOnCardInsert)
+                Toggle(t("Ćirilica"), isOn: $cyrillic)
+                Toggle(t("Otvori aplikaciju kada se ubaci kartica"), isOn: $openOnCardInsert)
                     .onChange(of: openOnCardInsert) { _, _ in CardWatcherAgent.apply() }
-                Toggle("Čuvaj listu očitanih do kraja dana", isOn: $keepHistory)
+                Toggle(t("Čuvaj listu očitanih do kraja dana"), isOn: $keepHistory)
                     .onChange(of: keepHistory) { _, _ in HistoryStore.save(monitor.history) }
-                Button("Obriši listu očitanih") { monitor.clearHistory() }
+                Button(t("Obriši listu očitanih")) { monitor.clearHistory() }
                     .disabled(monitor.history.isEmpty)
             }
         }
@@ -237,6 +240,10 @@ enum SelfTest {
             check(Script.cyrillic("Ime jednog roditelja") == "Име једног родитеља", "cyrillic \(Script.cyrillic("Ime jednog roditelja"))")
             check(Script.cyrillic("JMBG") == "ЈМБГ" && Script.cyrillic("Nj") == "Њ", "acronym")
             check(Script.cyrillic("Datum promene adrese") == "Датум промене адресе", "cyrillic 2")
+            check(Script.latin("ЉУБИЦА Њежић, Џаковић") == "LJUBICA Nježić, Džaković", "latin \(Script.latin("ЉУБИЦА Њежић, Џаковић"))")
+            check(Script.cyrillic("Prijava u Safari-ju preko eid.gov.rs i ConsentID, fajl test.pdf") == "Пријава у Safari-ју преко eid.gov.rs и ConsentID, фајл test.pdf",
+                  "cyrillic keeps names \(Script.cyrillic("Prijava u Safari-ju preko eid.gov.rs i ConsentID, fajl test.pdf"))")
+            check(Script.cyrillic("eUprava") == "еУправа" && Script.latin(Script.cyrillic("Ljubav i džem")) == "Ljubav i džem", "round trip")
             check(CardReader.padPIN("1234") == [0x31, 0x32, 0x33, 0x34, 0, 0, 0, 0], "pin pad")
             check(!CardReader.validPIN("12a4") && CardReader.validPIN("1234") && !CardReader.validPIN("123456789"), "pin validation")
             check(CardReader.triesLeft([0x63, 0xC2]) == 2, "pin tries")
@@ -338,9 +345,14 @@ enum Probe {
                 for g in d.groups { print("[\(g.title)]"); for f in g.fields { print("  \(f.label): \(mask(f.value)) (\(f.value.count))") } }
                 if d.kind != .medical {
                     print("pin tries left:", (try? await reader.pinTriesLeft()).flatMap { $0 }.map(String.init) ?? "nil")
-                    for c in (try? await reader.certificates()) ?? [] {
+                    for (c, key) in (try? await reader.identities()) ?? [] {
+                        let leaf = SecCertificateCreateWithData(nil, c.der as CFData)!
+                        let (trust, serbian) = PDFSignatureCheck.evaluate(leaf: leaf, others: TrustAnchors.intermediates.compactMap(PDFSignatureCheck.cert),
+                                                                          roots: TrustAnchors.roots.compactMap(PDFSignatureCheck.cert), signedAt: nil)
+                        print("identity: key file", key.map { $0.map { String(format: "%02X", $0) }.joined() } ?? "none", "| chain:", trust, "| Serbian root:", serbian,
+                              "| intermediate bundled:", !CMSBuilder.chain(for: leaf).isEmpty)
                         print("cert:", mask(c.subject), "| issuer:", c.issuer, "| until:", c.expiryText,
-                              "| signingOnly:", c.signingOnly, "| qualified:", c.qualified, "| bytes:", c.der.count)
+                              "| signingOnly:", c.signingOnly, "| nonRep:", c.nonRepudiation ?? false, "| qualified:", c.qualified, "| bytes:", c.der.count)
                     }
                 }
                 exit(0)
