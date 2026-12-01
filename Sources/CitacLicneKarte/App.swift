@@ -11,6 +11,7 @@ struct CitacApp: App {
     init() {
         if CommandLine.arguments.contains("--self-test") { SelfTest.run() }
         if CommandLine.arguments.contains("--probe") { Probe.run() }
+        if let i = CommandLine.arguments.firstIndex(of: "--verify-pdf"), i + 1 < CommandLine.arguments.count { VerifyCLI.run(Array(CommandLine.arguments[(i + 1)...])) }
         // --pdf <path>: writes the demo ID printout, for checking the layout
         if let i = CommandLine.arguments.firstIndex(of: "--pdf"), i + 1 < CommandLine.arguments.count,
            let doc = CardMonitor(demo: true).current {
@@ -227,6 +228,33 @@ enum SelfTest {
             check(CardReader.triesLeft([0x63, 0xC2]) == 2, "pin tries")
             check(APDU.build(0x00, 0xB0, 0x01, 0x02, le: 256) == [0x00, 0xB0, 0x01, 0x02, 0x00], "apdu le 256")
 
+            // Serbian issuers: every certificate parses and each intermediate chains to a bundled root
+            let roots = TrustAnchors.roots.compactMap(PDFSignatureCheck.cert)
+            check(roots.count == TrustAnchors.roots.count && TrustAnchors.intermediates.allSatisfy { PDFSignatureCheck.cert($0) != nil }, "trust anchors parse")
+            for b64 in TrustAnchors.intermediates {
+                guard let c = PDFSignatureCheck.cert(b64) else { continue }
+                let (t, serbian) = PDFSignatureCheck.evaluate(leaf: c, others: [], roots: roots, signedAt: nil)
+                check(t == .trusted && serbian, "intermediate chains: \(SecCertificateCopySubjectSummary(c) as String? ?? "?") \(t)")
+            }
+            check(PDFSignatureCheck.pdfDate("D:20261201022028+01'00'")?.timeIntervalSince1970 == 1796088028, "pdf date")
+            check(PDFSignatureCheck.unescape("D\\07220261201") == "D:20261201", "pdf string escape")
+
+            // Signed PDF fixtures (Tests/pdf, test CA): present when run from the repository (build.sh)
+            if let root = FileManager.default.contents(atPath: "Tests/pdf/root.der").flatMap({ SecCertificateCreateWithData(nil, $0 as CFData) }) {
+                func sigs(_ f: String, anchor: Bool = true) -> [PDFSignature] {
+                    PDFSignatureCheck.check(FileManager.default.contents(atPath: "Tests/pdf/\(f).pdf") ?? Data(), extraAnchors: anchor ? [root] : [])
+                }
+                let ok = sigs("signed-pades")
+                check(ok.count == 1 && ok[0].allGood && ok[0].signer == "Petar Petrovic TEST" && ok[0].signedAt != nil, "pdf signed ok")
+                check(sigs("signed-pades", anchor: false).first?.trust == .unknownIssuer, "pdf unknown issuer")
+                let two = sigs("signed-twice")
+                check(two.count == 2 && two[0].coverage == .laterSignatures && two[1].coverage == .wholeDocument && two.allSatisfy(\.allGood), "pdf two signatures")
+                check(sigs("modified-after").first?.coverage == .laterChanges, "pdf changed after signing")
+                check(sigs("tampered").first?.integrity == .broken, "pdf tampered")
+            } else {
+                print("note: Tests/pdf not found, PDF fixtures skipped")
+            }
+
             print(failures == 0 ? "SELF-TEST OK" : "SELF-TEST FAILED (\(failures))")
             exit(failures == 0 ? 0 : 1)
         }
@@ -268,5 +296,21 @@ enum Probe {
             } catch { print("ERROR:", error.localizedDescription, error); exit(1) }
         }
         sem.wait()
+    }
+}
+
+// MARK: - Verify (--verify-pdf file.pdf [extra-anchor.der]): prints what the "Provera potpisa" screen shows.
+
+enum VerifyCLI {
+    static func run(_ args: [String]) {
+        guard let pdf = FileManager.default.contents(atPath: args[0]) else { print("cannot read", args[0]); exit(1) }
+        let extra = args.dropFirst().compactMap { FileManager.default.contents(atPath: $0) }.compactMap { SecCertificateCreateWithData(nil, $0 as CFData) }
+        let sigs = PDFSignatureCheck.check(pdf, extraAnchors: extra)
+        print("signatures:", sigs.count)
+        for s in sigs {
+            print("- signer: \(s.signer) | issuer: \(s.issuer) | integrity: \(s.integrity) | trust: \(s.trust) | coverage: \(s.coverage)",
+                  "| qualified: \(s.qualified) | time: \(s.signedAt.map { "\($0)" } ?? "nil") (\(s.timeSource.map { "\($0)" } ?? "-")) | ts: \(s.isDocumentTimestamp) | ok: \(s.allGood)")
+        }
+        exit(0)
     }
 }

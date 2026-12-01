@@ -2,7 +2,7 @@ import SwiftUI
 import UserNotifications
 
 enum Route: Hashable {
-    case live, firefox, pin, signature
+    case live, firefox, pin, signature, verify
     case doc(UUID)
 }
 
@@ -55,6 +55,7 @@ struct RootView: View {
                     Label("Prijava na eUpravu", systemImage: firefox.systemDriver || firefox.ready ? "checkmark.seal" : "exclamationmark.triangle")
                         .hoverRow().tag(Route.firefox)
                     Label("Elektronski potpis", systemImage: "signature").hoverRow().tag(Route.signature)
+                    Label("Provera potpisa", systemImage: "checkmark.shield").hoverRow().tag(Route.verify)
                     Label("Promena PIN-a", systemImage: "key").hoverRow().tag(Route.pin)
                 }
             }
@@ -80,6 +81,7 @@ struct RootView: View {
                 case .firefox: FirefoxView(status: $firefox)
                 case .pin: PinView()
                 case .signature: SignatureView()
+                case .verify: VerifyView()
                 case .doc(let id):
                     if let d = monitor.history.first(where: { $0.id == id }) { DocumentView(doc: d, fromHistory: true) }
                     else { LiveView() }
@@ -91,6 +93,7 @@ struct RootView: View {
             firefox = await FirefoxStatus.checkInBackground()
             if CommandLine.arguments.contains("--show-login") { monitor.route = .firefox }  // screenshots
             if CommandLine.arguments.contains("--show-signature") { monitor.route = .signature }
+            if CommandLine.arguments.contains("--show-verify") { monitor.route = .verify }
             await updater.checkIfStale()
             // --auto-update: runs the same update as the Ažuriraj button (used to test updates)
             if CommandLine.arguments.contains("--auto-update"), case .available = updater.state {

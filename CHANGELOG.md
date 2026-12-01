@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.11.0 (2026-12-01)
+
+- Novi ekran „Provera potpisa“: prevucite potpisan PDF i aplikacija pokazuje ko ga je potpisao, kada, ko je izdao sertifikat i da li je dokument menjan posle potpisa. Radi i za PDF sa više potpisa i za vremenske žigove.
+- Prepoznaje kvalifikovane izdavaoce iz Srbije: MUP (lična karta, sertifikati CA 3 i CA 4), Kancelariju za IT i eUpravu (potpis u oblaku) i Poštu. Sertifikati su preuzeti sa njihovih zvaničnih sajtova i provereni po objavljenim otiscima.
+- Jasne poruke za svaki slučaj: potpis ispravan, dokument menjan posle potpisa, dokument dopunjen posle potpisa, izdavalac nepoznat, sertifikat opozvan ili istekao posle potpisa.
+- Provera koristi samo macOS (CMS i SecTrust), bez dodatnih programa. Opoziv sertifikata se proverava preko interneta kada je veza dostupna.
+
 ## v2.10.0 (2026-12-01)
 
 - Ekran lične karte ima novi deo „Prijava na eUpravu“: do kada važi sertifikat na čipu i koliko je PIN pokušaja preostalo. Podaci se čitaju direktno sa kartice; brojač PIN-a se čita bez trošenja pokušaja.
