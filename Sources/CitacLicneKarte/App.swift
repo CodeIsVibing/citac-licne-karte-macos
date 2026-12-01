@@ -8,6 +8,7 @@ struct CitacApp: App {
     @AppStorage("keepHistory") private var keepHistory = true
     @AppStorage("openOnCardInsert") private var openOnCardInsert = true
     @AppStorage(Script.key) private var cyrillic = false
+    @AppStorage(Output.autoPrintKey) private var autoPrint = false
 
     init() {
         if CommandLine.arguments.contains("--self-test") { SelfTest.run() }
@@ -47,6 +48,7 @@ struct CitacApp: App {
                 .keyboardShortcut("e")
                 .disabled(monitor.history.isEmpty)
                 Toggle(t("Ćirilica"), isOn: $cyrillic)
+                Toggle(t("Štampaj odmah po čitanju"), isOn: $autoPrint)
                 Toggle(t("Otvori aplikaciju kada se ubaci kartica"), isOn: $openOnCardInsert)
                     .onChange(of: openOnCardInsert) { _, _ in CardWatcherAgent.apply() }
                 Toggle(t("Čuvaj listu očitanih do kraja dana"), isOn: $keepHistory)

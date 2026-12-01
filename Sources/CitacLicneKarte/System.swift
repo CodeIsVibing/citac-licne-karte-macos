@@ -214,14 +214,24 @@ enum Output {
         return data as Data
     }
 
+    static let autoPrintKey = "autoPrint"
+
+    /// `instant`: straight to the default printer, no dialog (the "print on read" setting).
+    /// Without a default printer the dialog is shown anyway, so the page is never lost silently.
     @MainActor
-    static func print(_ doc: CardDocument, cyrillic: Bool) {
+    static func print(_ doc: CardDocument, cyrillic: Bool, instant: Bool = false) {
         guard let pdf = PDFDocument(data: pdf(doc, cyrillic: cyrillic)) else { return }
         let info = NSPrintInfo.shared.copy() as! NSPrintInfo
         info.topMargin = 0; info.bottomMargin = 0; info.leftMargin = 0; info.rightMargin = 0
         info.jobDisposition = .spool
-        pdf.printOperation(for: info, scalingMode: .pageScaleToFit, autoRotate: false)?
-            .runModal(for: NSApp.keyWindow ?? NSWindow(), delegate: nil, didRun: nil, contextInfo: nil)
+        guard let op = pdf.printOperation(for: info, scalingMode: .pageScaleToFit, autoRotate: false) else { return }
+        if instant && NSPrintInfo.defaultPrinter != nil {
+            op.showsPrintPanel = false
+            op.showsProgressPanel = false
+            op.run()
+        } else {
+            op.runModal(for: NSApp.keyWindow ?? NSWindow(), delegate: nil, didRun: nil, contextInfo: nil)
+        }
     }
 
     /// Shows a save panel. Returns the saved URL.

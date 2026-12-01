@@ -25,7 +25,7 @@ Potreban je macOS 14 (Sonoma) ili noviji, na Apple Silicon ili Intel Mac-u.
 - **Lična karta:** sve vrste od 2008. do danas, uključujući ličnu kartu za strance i dozvolu za boravak.
 - **Zdravstvena knjižica (RFZO):** podaci o osiguraniku, adresa, osnov osiguranja i nosilac osiguranja.
 - **Saobraćajna dozvola:** registarska oznaka, vlasnik, korisnik i podaci o vozilu.
-- **Štampa i PDF** u rasporedu kao zvanični izveštaj, sa nazivima polja na ćirilici ili latinici.
+- **Štampa i PDF** u rasporedu kao zvanični izveštaj, sa nazivima polja na ćirilici ili latinici. Opcija „Štampaj odmah po čitanju“ štampa svaku ubačenu karticu bez klika.
 - **Ćirilica ili latinica** za celu aplikaciju, podatke sa kartice i štampu, jednim izborom.
 - **Kopiranje jednim klikom:** klik na JMBG, adresu ili bilo koji podatak ga kopira.
 - **Lista očitanih dokumenata** sa izvozom u Excel (CSV). Lista postoji samo dok je aplikacija otvorena.

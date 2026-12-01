@@ -94,6 +94,9 @@ final class CardMonitor: ObservableObject {
                 history.insert(doc, at: 0)
                 if case .doc = route { route = .live }
                 state = .read
+                if UserDefaults.standard.bool(forKey: Output.autoPrintKey) {
+                    Output.print(doc, cyrillic: Script.isCyrillic, instant: true)
+                }
                 if doc.kind != .medical && doc.kind != .vehicle {
                     refreshCertificateAutoSelect()
                     await loadCertificatesAndPIN(for: doc.id)

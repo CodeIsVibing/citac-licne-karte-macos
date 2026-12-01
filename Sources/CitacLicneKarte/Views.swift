@@ -324,13 +324,21 @@ struct DocumentView: View {
     let fromHistory: Bool
     @EnvironmentObject var monitor: CardMonitor
     @AppStorage(Script.key) private var cyrillic = false
+    @AppStorage(Output.autoPrintKey) private var autoPrint = false
     @State private var copied: String?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 header
-                actions
+                VStack(alignment: .leading, spacing: 10) {
+                    actions
+                    if !fromHistory {
+                        Toggle(t("Štampaj odmah po čitanju"), isOn: $autoPrint)
+                            .toggleStyle(.checkbox).foregroundStyle(.secondary)
+                            .help(t("Svaka ubačena kartica se štampa na podrazumevanom štampaču, bez klika i bez prozora za štampu."))
+                    }
+                }
                 if doc.kind == .medical { medicalNote }
                 if doc.kind != .medical && doc.kind != .vehicle,
                    doc.loginCertificate != nil || pinTries != nil {

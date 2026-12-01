@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.14.0 (2026-12-01)
+
+- Nova opcija „Štampaj odmah po čitanju“ (ispod dugmeta „Štampaj“ i u meniju File). Kada je uključena, svaka ubačena kartica se odmah štampa na podrazumevanom štampaču, bez klika i bez prozora za štampu. Namenjeno šalterima i kancelarijama koje štampaju svaku karticu. Ako Mac nema podrazumevani štampač, otvara se uobičajeni prozor za štampu.
+
 ## v2.13.2 (2026-12-01)
 
 - Keychain: Safari pamti jednu ličnu kartu za prijavu, vlasnikovu (prva očitana na ovom Mac-u). Čitanje kartica drugih ljudi (klijenti, gosti) više nikad ne dira keychain, pa macOS ne traži lozinku ni kada se u toku dana očita mnogo različitih kartica.
