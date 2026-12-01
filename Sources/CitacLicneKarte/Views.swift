@@ -14,6 +14,7 @@ struct RootView: View {
     @State private var firefox = FirefoxStatus()
     @State private var columns = NavigationSplitViewVisibility.all
     @State private var query = ""
+    @State private var confirmClear = false
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
@@ -24,7 +25,7 @@ struct RootView: View {
                 }
                 if !monitor.history.isEmpty {
                     let shown = monitor.history.filter { $0.matches(query) }
-                    Section(query.isEmpty ? "Očitano (\(monitor.history.count))" : "Pronađeno (\(shown.count))") {
+                    Section {
                         ForEach(shown) { d in
                             Label {
                                 VStack(alignment: .leading, spacing: 1) {
@@ -33,6 +34,19 @@ struct RootView: View {
                                 }
                             } icon: { Image(systemName: d.kind.symbol) }
                             .hoverRow().tag(Route.doc(d.id))
+                            .contextMenu {
+                                Button("Ukloni sa liste", role: .destructive) { monitor.remove(d) }
+                                Button("Isprazni listu…", role: .destructive) { confirmClear = true }
+                            }
+                        }
+                    } header: {
+                        HStack {
+                            Text(query.isEmpty ? "Očitano (\(monitor.history.count))" : "Pronađeno (\(shown.count))")
+                            Spacer()
+                            Button("Isprazni") { confirmClear = true }
+                                .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)
+                                .help("Isprazni listu očitanih")
+                                .padding(.trailing, 10)
                         }
                     }
                 }
@@ -44,6 +58,11 @@ struct RootView: View {
                 }
             }
             .searchable(text: $query, placement: .sidebar, prompt: "Pretraži očitane")
+            .confirmationDialog("Isprazniti listu očitanih?", isPresented: $confirmClear) {
+                Button("Isprazni listu", role: .destructive) { monitor.clearHistory() }
+            } message: {
+                Text("Svi očitani dokumenti se brišu sa liste i iz ovog Mac-a. Ovo ne može da se vrati.")
+            }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
                     Divider()

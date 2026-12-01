@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.9.2 (2026-12-01)
+
+- Lista „Očitano“ ima dugme „Isprazni“ u zaglavlju. Pre brisanja aplikacija traži potvrdu, jer obrisana lista ne može da se vrati.
+- Desni klik na očitani dokument nudi „Ukloni sa liste“ (samo taj dokument) i „Isprazni listu…“.
+
 ## v2.9.1 (2026-11-30)
 
 - Ispravka: posle ažuriranja macOS je tražio lozinku keychain-a za „https://prijavas.eid.gov.rs/“. Aplikacija sada ima stalan identitet potpisa (po ID-ju aplikacije umesto po otisku build-a), pa keychain prepoznaje i nove verzije. Posle ove verzije prozor se pojavljuje još jednom; izaberite „Always Allow“.

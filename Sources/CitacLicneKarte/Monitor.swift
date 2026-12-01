@@ -133,6 +133,11 @@ final class CardMonitor: ObservableObject {
     func remove(_ doc: CardDocument) {
         history.removeAll { $0.id == doc.id }
         if current?.id == doc.id { current = nil }
+        if route == .doc(doc.id) { route = .live }
+    }
+
+    func clearHistory() {
+        history.removeAll(); current = nil; route = .live
     }
 
     // MARK: Demo data for screenshots (--demo). All values are invented.

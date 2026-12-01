@@ -46,7 +46,7 @@ struct CitacApp: App {
                     .onChange(of: openOnCardInsert) { _, _ in CardWatcherAgent.apply() }
                 Toggle("Čuvaj listu očitanih do kraja dana", isOn: $keepHistory)
                     .onChange(of: keepHistory) { _, _ in HistoryStore.save(monitor.history) }
-                Button("Obriši listu očitanih") { monitor.history.removeAll(); monitor.current = nil; monitor.route = .live }
+                Button("Obriši listu očitanih") { monitor.clearHistory() }
                     .disabled(monitor.history.isEmpty)
             }
         }
