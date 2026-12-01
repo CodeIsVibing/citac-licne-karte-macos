@@ -622,7 +622,10 @@ struct CertificatePanel: View {
 // MARK: - Firefox / eUprava
 
 struct FirefoxView: View {
+    @EnvironmentObject var monitor: CardMonitor
     @Binding var status: FirefoxStatus
+    @State private var safariName = CertificateAutoSelect.safariCardName
+    @State private var switching = false
     @State private var working = false
     @State private var message: (String, Bool)?
     @AppStorage("autoSelectOff") private var autoSelectOff = false
@@ -670,6 +673,7 @@ struct FirefoxView: View {
                         .toggleStyle(.switch)
                         Text(t(autoSelectNote ?? "Pregledač odmah koristi sertifikat sa lične karte i traži samo PIN. Posle promene zatvorite pregledač (Cmd + Q) i otvorite ga ponovo."))
                             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        if !autoSelectOff { safariCard }
                     }
                     .padding(.horizontal, 14).padding(.vertical, 12)
                 }
@@ -750,6 +754,33 @@ struct FirefoxView: View {
                 }
             }
             .padding(28).frame(maxWidth: 720, alignment: .leading).frame(maxWidth: .infinity)
+        }
+    }
+
+    /// Safari remembers one card (the owner's), so reading clients' cards never touches the keychain.
+    @ViewBuilder private var safariCard: some View {
+        let inReader = monitor.current?.loginCertificate
+        let other = inReader.map { !CertificateAutoSelect.isSafariCard($0.der) } ?? false
+        if safariName != nil || other {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "safari").foregroundStyle(.secondary)
+                Text(t(safariName.map { "Safari koristi ličnu kartu: \($0)." } ?? "Safari još nema izabranu ličnu kartu."))
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                if other, let name = monitor.current?.fullName {
+                    Button(t(switching ? "Menjam…" : "Koristi karticu: \(name)")) {
+                        switching = true
+                        Task {
+                            await CertificateAutoSelect.enableInBackground(owner: true)
+                            safariName = CertificateAutoSelect.safariCardName
+                            switching = false
+                        }
+                    }
+                    .buttonStyle(SoftButtonStyle()).controlSize(.small).disabled(switching)
+                    .help(t("Safari će za prijavu koristiti ovu ličnu kartu. Kartice drugih ljudi koje čitate ne menjaju ovaj izbor."))
+                }
+            }
+            .padding(.top, 4)
         }
     }
 

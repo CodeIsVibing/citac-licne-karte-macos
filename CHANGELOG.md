@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.13.2 (2026-12-01)
+
+- Keychain: Safari pamti jednu ličnu kartu za prijavu, vlasnikovu (prva očitana na ovom Mac-u). Čitanje kartica drugih ljudi (klijenti, gosti) više nikad ne dira keychain, pa macOS ne traži lozinku ni kada se u toku dana očita mnogo različitih kartica.
+- Na ekranu prijave piše koju karticu Safari koristi, uz dugme „Koristi karticu: …“ za promenu na karticu iz čitača. Chrome, Brave i Edge i dalje rade sa bilo kojom karticom, bez keychain-a.
+
 ## v2.13.1 (2026-12-01)
 
 - Bočna traka: „Alati“ su iznad liste „Očitano“ i ostaju na mestu, a lista očitanih ima svoj skrol. Ikonice su poravnate.

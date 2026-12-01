@@ -306,7 +306,12 @@ enum CertificateAutoSelect {
         return parts.first { ($0[kSecPropertyKeyLabel as String] as? String) == (kSecOIDCommonName as String) }?[kSecPropertyKeyValue as String] as? String
     }
 
-    static func enable() throws {
+    /// Chromium browsers: a policy that matches any MUP card, no keychain involved.
+    /// Safari: a keychain identity preference for ONE card. It is set for the first ID card read on
+    /// this Mac, or for the card chosen with "Koristi karticu iz čitača" (`owner: true`). Cards of other
+    /// people (clients, guests) never touch the keychain: macOS ties keychain access of an ad-hoc signed
+    /// app to one exact build, so every write after an update asked for the keychain password.
+    static func enable(owner: Bool = false) throws {
         guard let (identity, cn) = cardIdentity() else { throw Failure.noCard }
         let filter = try JSONSerialization.data(withJSONObject: ["pattern": "https://[*.]eid.gov.rs", "filter": ["ISSUER": ["CN": cn]]])
         let rule = String(decoding: filter, as: UTF8.self)
@@ -314,23 +319,39 @@ enum CertificateAutoSelect {
             CFPreferencesSetAppValue(key, [rule] as CFArray, app as CFString)
             CFPreferencesAppSynchronize(app as CFString)
         }
-        // Safari's choice lives in the login keychain. Writing it again needs keychain access, and
-        // macOS ties that access of an ad-hoc signed app to one exact build: rewriting it after every
-        // card read asked for the keychain password after every update. Write only for a new card.
         var cert: SecCertificate?
         SecIdentityCopyCertificate(identity, &cert)
-        let serial = cert.flatMap { SecCertificateCopySerialNumberData($0, nil) as Data? }?.base64EncodedString() ?? ""
-        guard serial.isEmpty || UserDefaults.standard.string(forKey: safariSerialKey) != serial else { return }
-        let ok = safariNames.allSatisfy { SecIdentitySetPreferred(identity, $0 as CFString, nil) == errSecSuccess }
-        if ok { UserDefaults.standard.set(serial, forKey: safariSerialKey) }
+        guard let cert, let serial = serial(cert) else { return }
+        let stored = UserDefaults.standard.string(forKey: safariSerialKey)
+        guard stored == nil || (owner && stored != serial) else { return }
+        if safariNames.allSatisfy({ SecIdentitySetPreferred(identity, $0 as CFString, nil) == errSecSuccess }) {
+            UserDefaults.standard.set(serial, forKey: safariSerialKey)
+            UserDefaults.standard.set(SecCertificateCopySubjectSummary(cert) as String? ?? "", forKey: safariNameKey)
+        }
     }
 
     static let safariSerialKey = "safariPreferredCertificate"
+    static let safariNameKey = "safariPreferredName"
+
+    static func serial(_ cert: SecCertificate) -> String? {
+        (SecCertificateCopySerialNumberData(cert, nil) as Data?)?.base64EncodedString()
+    }
+
+    /// Name on the card Safari uses, nil when none was set by this app.
+    static var safariCardName: String? {
+        UserDefaults.standard.string(forKey: safariSerialKey) == nil ? nil : UserDefaults.standard.string(forKey: safariNameKey)
+    }
+
+    /// True when the card with this login certificate is the one Safari uses.
+    static func isSafariCard(_ der: Data) -> Bool {
+        guard let c = SecCertificateCreateWithData(nil, der as CFData) else { return false }
+        return serial(c) == UserDefaults.standard.string(forKey: safariSerialKey)
+    }
 
     /// Keychain queries for token items go through ctkd to the card and can take seconds.
     @discardableResult
-    static func enableInBackground() async -> Bool {
-        await Task.detached(priority: .utility) { (try? enable()) != nil }.value
+    static func enableInBackground(owner: Bool = false) async -> Bool {
+        await Task.detached(priority: .utility) { (try? enable(owner: owner)) != nil }.value
     }
 
     static func disable() {
@@ -340,6 +361,7 @@ enum CertificateAutoSelect {
         }
         for name in safariNames { SecIdentitySetPreferred(nil, name as CFString, nil) }
         UserDefaults.standard.removeObject(forKey: safariSerialKey)
+        UserDefaults.standard.removeObject(forKey: safariNameKey)
     }
 }
 
