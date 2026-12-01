@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 enum Route: Hashable {
     case live, firefox, pin, signature
@@ -314,6 +315,10 @@ struct DocumentView: View {
                 header
                 actions
                 if doc.kind == .medical { medicalNote }
+                if doc.kind != .medical && doc.kind != .vehicle,
+                   doc.loginCertificate != nil || (!fromHistory && monitor.pinTries != nil) {
+                    CertificatePanel(doc: doc, pinTries: fromHistory ? nil : monitor.pinTries)
+                }
                 ForEach(doc.groups, id: \.self) { g in
                     VStack(alignment: .leading, spacing: 8) {
                         Text(g.title).font(.headline)
@@ -479,6 +484,115 @@ struct ValidityChip: View {
             .foregroundStyle(color)
             .padding(.horizontal, 10).padding(.vertical, 4)
             .background(Capsule().fill(color.opacity(0.12)))
+    }
+}
+
+// MARK: - Certificate and PIN status (ID cards)
+
+/// Expiry of the chip certificate and the PIN counter, with what to do before it is too late.
+/// A certificate that expires cannot be renewed from home, and a blocked PIN needs a visit to the police.
+struct CertificatePanel: View {
+    let doc: CardDocument
+    let pinTries: Int?
+    @State private var reminder: String?
+    @State private var reminderError: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Prijava na eUpravu").font(.headline)
+            VStack(alignment: .leading, spacing: 0) {
+                if let c = doc.loginCertificate { certRow(c) }
+                if let c = doc.loginCertificate, pinTries != nil { Divider().padding(.leading, 12) }
+                if let t = pinTries { pinRow(t) }
+            }
+            .background(RoundedRectangle(cornerRadius: 10).fill(.background.secondary))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(.separator.opacity(0.6), lineWidth: 0.5))
+        }
+        .task(id: doc.loginCertificate?.notAfter) { await loadReminder() }
+    }
+
+    private func certRow(_ c: CertInfo) -> some View {
+        let days = c.daysLeft
+        let (text, color, note): (String, Color, String?) =
+            days < 0 ? ("Istekao \(c.expiryText)", .red,
+                        "Prijava ličnom kartom ne radi dok se ne upiše nov sertifikat. Upisuje se u policijskoj upravi, na šalteru za lične karte.")
+            : days <= 30 ? ("Ističe za \(days) \(days == 1 ? "dan" : "dana") (\(c.expiryText))", .orange,
+                            "Produžite ga pre isteka, u policijskoj upravi na šalteru za lične karte. Posle isteka ne može da se obnovi od kuće.")
+            : ("Važi do \(c.expiryText)", .green, nil)
+        return row(icon: "checkmark.seal", title: "Sertifikat na čipu") {
+            Text(text).foregroundStyle(color).fontWeight(color == .green ? .regular : .semibold)
+            if let note { Text(note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+            if days >= 0 {
+                if let reminder {
+                    Label(reminder, systemImage: "bell.fill").font(.callout).foregroundStyle(.secondary)
+                } else {
+                    Button { Task { await setReminder(c) } } label: { Label("Podseti me pre isteka", systemImage: "bell") }
+                        .buttonStyle(SoftButtonStyle()).controlSize(.small)
+                }
+                if let reminderError { Text(reminderError).font(.callout).foregroundStyle(.orange) }
+            }
+        }
+    }
+
+    private func pinRow(_ t: Int) -> some View {
+        let (text, color, note): (String, Color, String?) = switch t {
+        case 0: ("PIN je zaključan", .red, "Otključava se u policijskoj upravi, na šalteru za lične karte.")
+        case 1: ("Preostao je 1 pokušaj od 3", .orange,
+                 "Još jedan pogrešan unos zaključava PIN. Prijava u Safari-ju, Chrome-u i Brave-u zato ne šalje PIN, da se kartica ne bi zaključala greškom. Ako ste sigurni u PIN, promenite ga u „Promena PIN-a“: tačan unos vraća brojač na 3.")
+        case 2: ("Preostala su 2 pokušaja od 3", .orange,
+                 "PIN je jednom unet pogrešno. Tačan unos vraća brojač na 3.")
+        default: ("Preostalo pokušaja: 3 od 3", .secondary, nil)
+        }
+        return row(icon: t == 3 ? "lock.open" : "exclamationmark.lock", title: "PIN") {
+            Text(text).foregroundStyle(color).fontWeight(color == .secondary ? .regular : .semibold)
+            if let note { Text(note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+
+    private func row<C: View>(icon: String, title: String, @ViewBuilder content: () -> C) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Label(title, systemImage: icon).foregroundStyle(.secondary).frame(width: 190, alignment: .leading)
+            VStack(alignment: .leading, spacing: 6, content: content).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+    }
+
+    // MARK: Reminder (local notifications, kept by macOS even when the app is closed)
+
+    private func reminderID(_ c: CertInfo, _ days: Int) -> String {
+        "cert-expiry-\(Int(c.notAfter.timeIntervalSince1970))-\(days)"
+    }
+
+    /// UNUserNotificationCenter throws outside an .app bundle (debug builds).
+    private var canNotify: Bool { Bundle.main.bundleIdentifier != nil }
+
+    private func loadReminder() async {
+        guard canNotify, let c = doc.loginCertificate else { return }
+        let ids = Set(await UNUserNotificationCenter.current().pendingNotificationRequests().map(\.identifier))
+        reminder = [30, 7].contains { ids.contains(reminderID(c, $0)) } ? "Podsetnik je uključen (30 i 7 dana pre isteka)" : nil
+    }
+
+    private func setReminder(_ c: CertInfo) async {
+        guard canNotify else { return }
+        let center = UNUserNotificationCenter.current()
+        guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else {
+            reminderError = "Obaveštenja su isključena. Uključite ih u System Settings › Notifications › Čitač lične karte."
+            return
+        }
+        reminderError = nil
+        for days in [30, 7] {
+            guard let day = Calendar.current.date(byAdding: .day, value: -days, to: c.notAfter), day > Date() else { continue }
+            var when = Calendar.current.dateComponents([.year, .month, .day], from: day)
+            when.hour = 10
+            let content = UNMutableNotificationContent()
+            content.title = "Sertifikat na ličnoj karti ističe za \(days) dana"
+            content.body = "\(doc.fullName): sertifikat za eUpravu važi do \(c.expiryText). Produžite ga u policijskoj upravi pre isteka."
+            content.sound = .default
+            try? await center.add(UNNotificationRequest(identifier: reminderID(c, days), content: content,
+                                                        trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
+        }
+        await loadReminder()
+        if reminder == nil { reminder = "Sertifikat ističe za manje od 7 dana. Produžite ga što pre." }
     }
 }
 
@@ -858,8 +972,8 @@ struct SignatureView: View {
 
                 steps("Prvi put (jednom)", [
                     "Napravite nalog na eid.gov.rs, ako ga nemate. Prijava ide ličnom kartom, preko ove aplikacije.",
-                    "Na telefonu aktivirajte aplikaciju ConsentID, kako eid.gov.rs uputi.",
-                    "Na cloud.eid.gov.rs aktivirajte kvalifikovani elektronski sertifikat u oblaku.",
+                    "Na eid.gov.rs sami generišite parametre za aplikaciju ConsentID (sa ličnom kartom ne morate na šalter) i unesite ih u aplikaciju na telefonu.",
+                    "Na portalu izdajte kvalifikovani elektronski sertifikat u oblaku. Besplatan je.",
                 ])
                 steps("Potpisivanje", [
                     "Kliknite „Otvori potpis u oblaku“ i prijavite se ličnom kartom ili aplikacijom ConsentID.",
@@ -870,6 +984,8 @@ struct SignatureView: View {
                 Label("Potpis u oblaku radi bez obzira na to koju ličnu kartu imate, i kada na kartici postoji samo sertifikat za prijavu.",
                       systemImage: "info.circle")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+
+                SignatureGuide()
             }
             .padding(28).frame(maxWidth: 720, alignment: .leading).frame(maxWidth: .infinity)
         }
@@ -886,5 +1002,109 @@ struct SignatureView: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - "Šta mi treba?" guide
+
+/// Answers to the situations people most often get stuck in (eID FAQ and user forums, 2024-2026).
+/// Facts follow eid.gov.rs: with a certificate on the ID card, ConsentID parameters are issued
+/// online on the eID portal, without a visit to a counter.
+struct SignatureGuide: View {
+    struct Item: Identifiable {
+        let title: String
+        let icon: String
+        let steps: [String]
+        var link: (String, String)? = nil
+        var id: String { title }
+    }
+
+    static let items: [Item] = [
+        Item(title: "Želim da potpisujem telefonom, bez čitača", icon: "iphone", steps: [
+            "Prijavite se na eid.gov.rs ličnom kartom, preko ove aplikacije. Ako nemate nalog, napravite ga istom prijavom.",
+            "Na portalu sami generišite parametre za aplikaciju ConsentID. Sa sertifikatom na ličnoj karti ne morate na šalter.",
+            "Na telefon instalirajte ConsentID i unesite parametre.",
+            "Na portalu izdajte kvalifikovani sertifikat u klaudu. Besplatan je i važi 5 godina.",
+        ], link: ("Otvori eid.gov.rs", "https://eid.gov.rs")),
+        Item(title: "Promenio sam telefon ili sam ga resetovao", icon: "arrow.triangle.2.circlepath", steps: [
+            "Ako imate stari telefon, prenesite ID iz aplikacije ConsentID na novi po uputstvu za bekap, bez odlaska na šalter.",
+            "Ako starog telefona nema ili bekap ne prolazi: prijavite se na eid.gov.rs ličnom kartom i sami generišite nove parametre.",
+            "Obrišite ConsentID sa telefona, instalirajte ga ponovo i unesite nove parametre.",
+        ], link: ("Česta pitanja na eid.gov.rs", "https://eid.gov.rs/sr-Latn-RS/najcesca-pitanja-i-odgovori")),
+        Item(title: "ConsentID javlja grešku ili traži nove parametre", icon: "exclamationmark.bubble", steps: [
+            "Prijavite se na eid.gov.rs ličnom kartom i generišite nove parametre.",
+            "Obrišite aplikaciju ConsentID, instalirajte je ponovo i unesite nove parametre.",
+            "Ako se i dalje ne aktivira, pišite podršci preko kontakt forme na eUpravi.",
+        ], link: ("Česta pitanja na eid.gov.rs", "https://eid.gov.rs/sr-Latn-RS/najcesca-pitanja-i-odgovori")),
+        Item(title: "Dugme za potpis ne reaguje ili potpisivanje ne uspe", icon: "hand.tap", steps: [
+            "Odjavite se i prijavite istim načinom kojim potpisujete: ličnom kartom za potpis karticom, aplikacijom ConsentID za potpis u oblaku.",
+            "Proverite u ovoj aplikaciji da sertifikat na kartici važi i da PIN nije zaključan (ekran lične karte, deo „Prijava na eUpravu“).",
+            "Probajte drugi pregledač: Safari, Chrome, Brave ili Firefox.",
+        ]),
+        Item(title: "Sertifikat na ličnoj karti je istekao", icon: "calendar.badge.exclamationmark", steps: [
+            "Nov sertifikat se upisuje na karticu u policijskoj upravi, na šalteru za lične karte. Od kuće ne može da se obnovi.",
+            "Do tada možete da potpisujete u oblaku, ako ste ga ranije aktivirali.",
+            "Posle upisa, u ovoj aplikaciji uključite „Podseti me pre isteka“, da vas sledeći put macOS podseti na vreme.",
+        ]),
+        Item(title: "PIN je zaključan posle 3 pogrešna unosa", icon: "lock", steps: [
+            "Zaključan PIN se otključava samo u policijskoj upravi, uz zahtev za deblokadu.",
+            "Dok ne ostanete bez pokušaja, broj preostalih vidite u ovoj aplikaciji na ekranu lične karte.",
+        ]),
+        Item(title: "Nemam čitač ili kartica nema sertifikat", icon: "person.text.rectangle", steps: [
+            "Parametre za ConsentID preuzmite na šalteru pošte, opštine, lokalne poreske administracije ili Mobi banke.",
+            "Ponesite ličnu kartu. Posle toga sve ostalo radite od kuće, telefonom.",
+        ], link: ("Spisak šaltera", "https://euprava.gov.rs/eidlokacije")),
+    ]
+
+    @State private var open: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Šta mi treba?").font(.headline)
+            Text("Izaberite šta vam se dešava.").font(.callout).foregroundStyle(.secondary)
+            VStack(spacing: 0) {
+                ForEach(Array(Self.items.enumerated()), id: \.element.id) { i, item in
+                    if i > 0 { Divider().padding(.leading, 40) }
+                    row(item)
+                }
+            }
+            .background(RoundedRectangle(cornerRadius: 10).fill(.background.secondary))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(.separator.opacity(0.6), lineWidth: 0.5))
+        }
+    }
+
+    private func row(_ item: Item) -> some View {
+        let isOpen = open == item.id
+        return VStack(alignment: .leading, spacing: 10) {
+            Button {
+                withAnimation(.easeOut(duration: 0.3)) { open = isOpen ? nil : item.id }
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: item.icon).frame(width: 18).foregroundStyle(Color.brand)
+                    Text(item.title).frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                        .rotationEffect(.degrees(isOpen ? 90 : 0))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if isOpen {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(item.steps.enumerated()), id: \.offset) { n, step in
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text("\(n + 1).").font(.callout.monospacedDigit()).foregroundStyle(.secondary).frame(width: 18, alignment: .trailing)
+                            Text(step).font(.callout).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    if let (label, url) = item.link {
+                        Button(label) { NSWorkspace.shared.open(URL(string: url)!) }
+                            .buttonStyle(SoftButtonStyle()).controlSize(.small).padding(.top, 2)
+                    }
+                }
+                .padding(.leading, 30)
+                .transition(.opacity)
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 11)
     }
 }

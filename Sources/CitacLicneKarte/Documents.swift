@@ -1,4 +1,5 @@
 import Foundation
+import Security
 
 struct Field: Hashable, Codable {
     let label: String
@@ -28,6 +29,13 @@ struct CardDocument: Identifiable, Hashable, Codable {
     let photo: Data?
     let expiry: String   // DD.MM.YYYY.
     let groups: [FieldGroup]
+    /// Certificates on the chip (ID cards from 2014), read after the personal data.
+    var certificates: [CertInfo]?
+
+    /// The certificate used for eUprava login (the one without non-repudiation, when there are two).
+    var loginCertificate: CertInfo? {
+        certificates?.first { !$0.signingOnly } ?? certificates?.first
+    }
 
     /// Matches the search text against the name and every field (case and diacritics ignored).
     func matches(_ query: String) -> Bool {
@@ -54,6 +62,37 @@ struct CardDocument: Identifiable, Hashable, Codable {
         return (base.folding(options: .diacriticInsensitive, locale: nil)
             .replacingOccurrences(of: " ", with: "-").lowercased()) + "-" + (kind == .medical ? "zdravstvena" : kind == .vehicle ? "saobracajna" : "licna-karta")
     }
+}
+
+/// What the app shows about a chip certificate. The DER is kept for signing and verification.
+struct CertInfo: Hashable, Codable {
+    let subject: String
+    let issuer: String
+    let notAfter: Date
+    let signingOnly: Bool   // key usage has non-repudiation only (qualified signing certificate)
+    let qualified: Bool     // has the qcStatements extension
+    let der: Data
+
+    init?(der: Data) {
+        guard let cert = SecCertificateCreateWithData(nil, der as CFData),
+              let v = SecCertificateCopyValues(cert, [kSecOIDX509V1ValidityNotAfter, kSecOIDKeyUsage, kSecOIDX509V1IssuerName] as CFArray, nil) as? [String: Any],
+              let na = (v[kSecOIDX509V1ValidityNotAfter as String] as? [String: Any])?[kSecPropertyKeyValue as String] as? NSNumber
+        else { return nil }
+        self.der = der
+        subject = SecCertificateCopySubjectSummary(cert) as String? ?? ""
+        notAfter = Date(timeIntervalSinceReferenceDate: na.doubleValue)
+        let bits = ((v[kSecOIDKeyUsage as String] as? [String: Any])?[kSecPropertyKeyValue as String] as? NSNumber)?.uint32Value ?? 0
+        signingOnly = bits & 0x2 != 0 && bits & 0x1 == 0   // non-repudiation without digital signature
+        let parts = (v[kSecOIDX509V1IssuerName as String] as? [String: Any])?[kSecPropertyKeyValue as String] as? [[String: Any]] ?? []
+        issuer = parts.first { ($0[kSecPropertyKeyLabel as String] as? String) == (kSecOIDCommonName as String) }?[kSecPropertyKeyValue as String] as? String ?? ""
+        // id-pe-qcStatements, 1.3.6.1.5.5.7.1.3
+        qualified = der.range(of: Data([0x06, 0x08, 0x2B, 0x06, 0x01, 0x05, 0x05, 0x07, 0x01, 0x03])) != nil
+    }
+
+    var daysLeft: Int {
+        Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: Date()), to: notAfter).day ?? 0
+    }
+    var expiryText: String { notAfter.formatted(Date.VerbatimFormatStyle(format: "\(day: .twoDigits).\(month: .twoDigits).\(year: .defaultDigits).", timeZone: .current, calendar: .current)) }
 }
 
 /// Joins non-empty parts with ", ".

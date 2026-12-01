@@ -29,6 +29,8 @@ final class CardMonitor: ObservableObject {
     }
     private var isDemo = false
     @Published var current: CardDocument?
+    /// PIN tries left on the card in the reader; nil when unknown or no card.
+    @Published var pinTries: Int?
     @Published var route: Route? = .live
 
     private let manager = TKSmartCardSlotManager.default
@@ -68,8 +70,8 @@ final class CardMonitor: ObservableObject {
     private func slotChanged(_ st: TKSmartCardSlot.State) {
         switch st {
         // Card or reader removed: clear the right side, the read list stays in the sidebar
-        case .missing: current = nil; state = .noReader
-        case .empty: current = nil; state = .waitingForCard
+        case .missing: current = nil; pinTries = nil; state = .noReader
+        case .empty: current = nil; pinTries = nil; state = .waitingForCard
         case .probing: state = .reading(.detect)
         case .muteCard: state = .unreadableCard
         case .validCard: readNow()
@@ -92,10 +94,27 @@ final class CardMonitor: ObservableObject {
                 history.insert(doc, at: 0)
                 if case .doc = route { route = .live }
                 state = .read
-                if doc.kind != .medical && doc.kind != .vehicle { refreshCertificateAutoSelect() }
+                if doc.kind != .medical && doc.kind != .vehicle {
+                    refreshCertificateAutoSelect()
+                    await loadCertificatesAndPIN(for: doc.id)
+                }
             } catch {
                 state = .failed(error.localizedDescription)
             }
+        }
+    }
+
+    /// Certificates and the PIN counter, read in a second session so the personal data shows first.
+    /// The card driver reads the same card right after insertion, so one retry covers a busy reader.
+    private func loadCertificatesAndPIN(for id: UUID) async {
+        for attempt in 0..<2 {
+            if attempt > 0 { try? await Task.sleep(for: .seconds(2)) }
+            guard current?.id == id else { return }
+            guard let (certs, tries) = try? await withCard({ r in (try await r.certificates(), try await r.pinTriesLeft()) }) else { continue }
+            pinTries = tries
+            if let i = history.firstIndex(where: { $0.id == id }) { history[i].certificates = certs }
+            if current?.id == id { current?.certificates = certs }
+            return
         }
     }
 
@@ -159,6 +178,9 @@ final class CardMonitor: ObservableObject {
                 Field(label: "Datum izdavanja", value: "01.01.2020."), Field(label: "Važi do", value: "01.01.2030."),
             ]),
         ])
+        var idDoc = id
+        idDoc.certificates = Data(base64Encoded: SelfTest.loginCertB64).flatMap(CertInfo.init(der:)).map { [$0] }
+        pinTries = 3
         let med = CardDocument(kind: .medical, givenName: "Јелена", surname: "Јовановић", personalNumber: "1505985715123",
                                photo: nil, expiry: "31.12.2027.", groups: [
             FieldGroup(title: "Osiguranik", fields: [
@@ -168,8 +190,8 @@ final class CardMonitor: ObservableObject {
             ]),
             FieldGroup(title: "Osiguranje", fields: [Field(label: "Overena do (upisano na kartici)", value: "30.06.2026.")]),
         ])
-        history = [id, med]
-        current = id
+        history = [idDoc, med]
+        current = idDoc
         state = .read
     }
 }

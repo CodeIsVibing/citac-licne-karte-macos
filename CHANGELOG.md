@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.10.0 (2026-12-01)
+
+- Ekran lične karte ima novi deo „Prijava na eUpravu“: do kada važi sertifikat na čipu i koliko je PIN pokušaja preostalo. Podaci se čitaju direktno sa kartice; brojač PIN-a se čita bez trošenja pokušaja.
+- Upozorenje pre isteka: 30 dana pre isteka sertifikata aplikacija prikazuje upozorenje i objašnjava gde se produžava. Dugme „Podseti me pre isteka“ zakazuje macOS obaveštenja 30 i 7 dana pre isteka, i kada je aplikacija zatvorena.
+- Kada ostanu 2 ili 1 PIN pokušaj, ili kada je PIN zaključan, aplikacija objašnjava šta to znači i šta da se uradi.
+- Na ekranu „Elektronski potpis“ je novi vodič „Šta mi treba?“ za najčešće probleme: potpis telefonom bez čitača, promena telefona, greška u aplikaciji ConsentID, dugme za potpis koje ne reaguje, istekao sertifikat, zaključan PIN, rad bez čitača.
+- Sertifikati se čuvaju u listi očitanih, pa se rok vidi i kasnije, bez kartice u čitaču.
+
 ## v2.9.3 (2026-12-01)
 
 - Ispravka: duga lista „Očitano“ se prikazivala preko broja verzije i dugmeta za ažuriranje na dnu leve kolone. Podnožje sada ima svoju pozadinu, pa se lista završava iznad njega.

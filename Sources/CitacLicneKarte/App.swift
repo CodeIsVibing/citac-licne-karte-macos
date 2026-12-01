@@ -83,10 +83,14 @@ final class VirtualCard: CardIO {
         switch (a[1], a[2]) {
         case (0xA4, 0x04):
             return apps.contains(Array(a[5..<5 + Int(a[4])])) ? [0x90, 0x00] : [0x6A, 0x82]
-        case (0xA4, _):
+        case (0xA4, let p1):
             let id = Array(a[5..<5 + Int(a[4])])
-            guard files[id] != nil else { return [0x6A, 0x82] }
-            selected = id; return [0x90, 0x00]
+            guard let f = files[id] else { return [0x6A, 0x82] }
+            selected = id
+            // PKCS#15 applet selects (P1 00) answer with an FCI carrying the file size
+            return p1 == 0x00 ? [0x62, 0x04, UInt8(f.count >> 8), UInt8(f.count & 0xFF), 0x90, 0x00] : [0x90, 0x00]
+        case (0x20, _):
+            return a.count == 4 ? [0x63, 0xC3] : [0x69, 0x82]   // VERIFY counter only
         case (0xB0, _):
             guard let s = selected, let f = files[s] else { return [0x69, 0x86] }
             let off = Int(a[2]) << 8 | Int(a[3]), le = a[4] == 0 ? 256 : Int(a[4])
@@ -105,6 +109,16 @@ enum SelfTest {
         [UInt8](repeating: 0, count: header - 2) + [UInt8(body.count & 0xFF), UInt8(body.count >> 8)] + body
     }
 
+    // Self-signed test certificates (EC P-256, valid until 01.01.2030), one with digitalSignature, one with nonRepudiation.
+    static let loginCertB64 = "MIIBoTCCAUagAwIBAgIUGzMisOSvZingzirwv4wGw9crM3AwCgYIKoZIzj0EAwIwLjEdMBsGA1UEAwwUUGV0YXIgUGV0cm92aWMgbG9naW4xDTALBgNVBAoMBFRlc3QwHhcNMjUwMTAxMDAwMDAwWhcNMzAwMTAxMDAwMDAwWjAuMR0wGwYDVQQDDBRQZXRhciBQZXRyb3ZpYyBsb2dpbjENMAsGA1UECgwEVGVzdDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABBwmkBP2ohUlWcKlEAkz3i/wNyW8R/zMHWwzlTKez+ZK5cAqHkGOrHX3nTyYdHuvj6n8ZgLwSaBmM2LixVafI9KjQjBAMB0GA1UdDgQWBBRBvH9Pqtwz40Xeb2bBegPoTUUwCTAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwIHgDAKBggqhkjOPQQDAgNJADBGAiEAmcfYp4eFFJIyUzQkkGiBjuGM4CiLmovnXsOD9JAeQ0ICIQCO7swK9AIExmbhRK8w4FJEu7umF8yDXz8rvIotCA84TA=="
+    static let signCertB64 = "MIIBnjCCAUSgAwIBAgIUCG9/gc4lp1RuDk8SwAw/6oTOKSQwCgYIKoZIzj0EAwIwLTEcMBoGA1UEAwwTUGV0YXIgUGV0cm92aWMgc2lnbjENMAsGA1UECgwEVGVzdDAeFw0yNTAxMDEwMDAwMDBaFw0zMDAxMDEwMDAwMDBaMC0xHDAaBgNVBAMME1BldGFyIFBldHJvdmljIHNpZ24xDTALBgNVBAoMBFRlc3QwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQsjCUMIPNYvHPbyOsOwCKsuGn52hA7QXc+H8B5RWhFIBW+OxRKKOpZOehh3wzOLzAJx0Yc5F3u8YN+IeYzwuMLo0IwQDAdBgNVHQ4EFgQUXGsMP3sCLH7FFdRP5fgmCKZQGmIwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCBkAwCgYIKoZIzj0EAwIDSAAwRQIgMjynja9xibRWFSy1X8b6skEbX6EzJ4UOz+KXxYAqgUUCIQDVuQEwUJa3hiOiHSazEWwjfM23Y3605cbUhFSNVwlGDA=="
+
+    /// Card certificate file: 6-byte header, 2-byte zlib header, raw deflate (Apple's .zlib).
+    static func cardCert(_ b64: String) -> [UInt8] {
+        let der = Data(base64Encoded: b64)!
+        return [UInt8](repeating: 0, count: 6) + [0x78, 0x9C] + [UInt8](try! (der as NSData).compressed(using: .zlib) as Data)
+    }
+
     static func run() {
         let sem = DispatchSemaphore(value: 0)
         Task.detached {
@@ -119,8 +133,15 @@ enum SelfTest {
                                        + s(1563, "BEOGRAD") + s(1564, "SAVSKI VENAC") + s(1565, "SRBIJA") + s(1566, "01011990")),
                     [0x0F, 0x04]: file(s(1569, "VRAČAR") + s(1570, "BEOGRAD") + s(1571, "KRUNSKA") + s(1572, "12") + s(1575, "3") + s(1578, "7") + s(1580, "15032021")),
                     [0x0F, 0x06]: file([0, 0, 0, 0, 0xFF, 0xD8, 0xFF, 0xD9]),
+                    // PKCS#15: index 8FFF lists meta files 6001 (signing cert) and 6002 (login cert)
+                    [0x8F, 0xFF]: [0x02, 0x00, 0x01, 0x60, 0x02, 0x60],
+                    [0x60, 0x01]: [0x01, 0x71, 0x03, 0x00],
+                    [0x60, 0x02]: [0x01, 0x71, 0x02, 0x00],
+                    [0x71, 0x03]: cardCert(signCertB64),
+                    [0x71, 0x02]: cardCert(loginCertB64),
                 ],
-                apps: [[0xF3, 0x81, 0x00, 0x00, 0x02, 0x53, 0x45, 0x52, 0x49, 0x44, 0x01]])
+                apps: [[0xF3, 0x81, 0x00, 0x00, 0x02, 0x53, 0x45, 0x52, 0x49, 0x44, 0x01],
+                       [0xA0, 0x00, 0x00, 0x00, 0x63, 0x50, 0x4B, 0x43, 0x53, 0x2D, 0x31, 0x35]])
             do {
                 let d = try await CardReader(io: id).read()
                 let f = Dictionary(d.groups.flatMap(\.fields).map { ($0.label, $0.value) }, uniquingKeysWith: { a, _ in a })
@@ -135,6 +156,20 @@ enum SelfTest {
                 check(d.matches("petrovic") && d.matches("0101990") && d.matches("krunska") && !d.matches("jovanovic"), "search")
                 let back = try JSONDecoder().decode(CardDocument.self, from: JSONEncoder().encode(d))
                 check(back == d && back.photo == d.photo, "history codable roundtrip")
+
+                var withCerts = d
+                withCerts.certificates = try await CardReader(io: id).certificates()
+                check(withCerts.certificates?.count == 2, "certificates read: \(withCerts.certificates?.count ?? -1)")
+                check(withCerts.loginCertificate?.subject == "Petar Petrovic login", "login certificate \(withCerts.loginCertificate?.subject ?? "nil")")
+                check(withCerts.certificates?.first?.signingOnly == true, "signing certificate detected")
+                check(withCerts.loginCertificate?.expiryText == "01.01.2030.", "certificate expiry \(withCerts.loginCertificate?.expiryText ?? "")")
+                check(try await CardReader(io: id).pinTriesLeft() == 3, "pin counter")
+                let back2 = try JSONDecoder().decode(CardDocument.self, from: JSONEncoder().encode(withCerts))
+                check(back2 == withCerts, "certificates codable roundtrip")
+                // History files written before certificates existed still load
+                let old = try JSONSerialization.data(withJSONObject: ["kind": "Lična karta", "readAt": 0, "givenName": "A", "surname": "B",
+                                                                     "personalNumber": "1", "expiry": "", "groups": [], "id": UUID().uuidString])
+                check((try? JSONDecoder().decode(CardDocument.self, from: old))?.certificates == nil, "old history decodes")
             } catch { check(false, "id read: \(error)") }
 
             // Medical card (values invented)
@@ -222,7 +257,13 @@ enum Probe {
                 print("kind:", d.kind.rawValue, "| photo bytes:", d.photo?.count ?? 0,
                       "| photo decodes:", d.photo.flatMap { NSImage(data: $0) } != nil, "| daysLeft:", d.daysLeft.map(String.init) ?? "nil")
                 for g in d.groups { print("[\(g.title)]"); for f in g.fields { print("  \(f.label): \(mask(f.value)) (\(f.value.count))") } }
-                if d.kind != .medical { print("pin tries left:", (try? await reader.pinTriesLeft()).flatMap { $0 }.map(String.init) ?? "nil") }
+                if d.kind != .medical {
+                    print("pin tries left:", (try? await reader.pinTriesLeft()).flatMap { $0 }.map(String.init) ?? "nil")
+                    for c in (try? await reader.certificates()) ?? [] {
+                        print("cert:", mask(c.subject), "| issuer:", c.issuer, "| until:", c.expiryText,
+                              "| signingOnly:", c.signingOnly, "| qualified:", c.qualified, "| bytes:", c.der.count)
+                    }
+                }
                 exit(0)
             } catch { print("ERROR:", error.localizedDescription, error); exit(1) }
         }

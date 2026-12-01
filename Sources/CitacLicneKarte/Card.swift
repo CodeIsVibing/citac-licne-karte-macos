@@ -312,6 +312,32 @@ struct CardReader {
         return Self.triesLeft(try await io.transmit(APDU.build(0x00, 0x20, 0x00, 0x80)))
     }
 
+    /// Certificates on the card (PKCS#15 index 8FFF, class 1 entries: 6-byte header, then zlib).
+    /// Same layout the card driver uses (Extension/Token.swift).
+    func certificates() async throws -> [CertInfo] {
+        try await selectCrypto()
+        let index = try await readEF([0x8F, 0xFF])
+        guard index.count >= 2 else { return [] }
+        let count = min(Int(index[0]) | Int(index[1]) << 8, (index.count - 2) / 2)
+        var out: [CertInfo] = []
+        for i in 0..<count {
+            let p = 2 + 2 * i
+            guard let meta = try? await readEF([index[p + 1], index[p]]), meta.count >= 4, meta[0] == 0x01,
+                  let raw = try? await readEF([meta[1], meta[2]]), raw.count > 8,
+                  let der = try? (Data(raw[8...]) as NSData).decompressed(using: .zlib) as Data,
+                  let info = CertInfo(der: der) else { continue }
+            out.append(info)
+        }
+        return out
+    }
+
+    /// Selects an elementary file in the current applet and reads it whole (size from the FCI).
+    private func readEF(_ name: [UInt8]) async throws -> [UInt8] {
+        let fci = try await io.transmit(APDU.build(0x00, 0xA4, 0x00, 0x00, data: name, le: 0xFF))
+        guard APDU.ok(fci), fci.count >= 6 else { throw CardError.io("izbor fajla") }
+        return try await readBody(offset: 0, length: Int(fci[2]) << 8 | Int(fci[3]), chunk: 0xFF)
+    }
+
     func changePIN(old: String, new: String) async throws {
         guard Self.validPIN(old), Self.validPIN(new) else { throw CardError.pinInvalid }
         try await selectCrypto()
