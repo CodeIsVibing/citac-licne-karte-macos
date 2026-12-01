@@ -199,6 +199,10 @@ enum SelfTest {
         let text = (try? draft.pdf()).flatMap { PDFDocument(data: $0)?.string } ?? ""
         ok(draft.parties.count == 2 && text.contains("UGOVOR O ZAJMU") && text.contains("dve hiljade evra") && text.contains("Marija"),
            "contract PDF: \(text.prefix(120))")
+        ok(!draft.loanNeedsNotary && text.contains("primio u celosti"), "small loan in cash")
+        draft.values["amount"] = "12000"
+        let big = (try? draft.pdf()).flatMap { PDFDocument(data: $0)?.string } ?? ""
+        ok(draft.loanNeedsNotary && big.contains("tekući račun"), "loan of 10.000 EUR or more goes through a bank account")
         draft.start(ContractTemplate.vehicleSale)
         ok(draft.missingRole(ContractTemplate.vehicleSale)?.key == "seller", "vehicle contract first step")
         if !bad.isEmpty { bad.forEach { print("FAIL:", $0) }; print("SELF-TEST FAILED (\(bad.count))"); exit(1) }

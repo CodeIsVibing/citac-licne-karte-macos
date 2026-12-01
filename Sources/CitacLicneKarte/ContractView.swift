@@ -54,7 +54,7 @@ extension ContractTemplate {
             b += d.article("Kupac izjavljuje da je vozilo pregledao i da ga kupuje u viđenom stanju. Prodavac odgovara za skrivene nedostatke koji su mu bili poznati i koje nije saopštio Kupcu.")
             b += d.article("Prodavac predaje Kupcu vozilo, ključeve, saobraćajnu dozvolu i ostalu dokumentaciju vozila danom potpisivanja ovog ugovora.")
             b += d.article("Porez na prenos apsolutnih prava i troškove prenosa prava svojine na vozilu snosi Kupac.")
-            b += d.article("Prodavac je saglasan da Kupac, na osnovu ovog ugovora, kod nadležnog organa izvrši promenu vlasništva i registraciju vozila na svoje ime, bez daljeg pitanja i odobrenja Prodavca.")
+            b += d.article("Prodavac je saglasan da Kupac, na osnovu ovog ugovora, kod nadležnog organa izvrši promenu vlasništva i registraciju vozila na svoje ime, bez daljeg pitanja i odobrenja Prodavca. Kupac se obavezuje da promenu vlasništva izvrši u zakonskom roku.")
             return b + closing(d, copies: 3)
         })
 
@@ -87,6 +87,7 @@ extension ContractTemplate {
                  Input(key: "from", label: "Zakup počinje", kind: .date),
                  Input(key: "to", label: "Zakup ističe", kind: .date)],
         copies: 2,
+        note: "Zakupodavac prijavljuje prihod od zakupa Poreskoj upravi (obrazac PP OPO na portalu ePorezi) i plaća porez na prihod od izdavanja.",
         body: { d in
             d.articleCount = 0
             var b: [Block] = [.title("UGOVOR O ZAKUPU STANA")]
@@ -111,11 +112,14 @@ extension ContractTemplate {
         inputs: [Input(key: "amount", label: "Iznos zajma", placeholder: "npr. 2000", kind: .amount),
                  Input(key: "due", label: "Rok vraćanja", kind: .date)],
         copies: 2,
+        note: "Zajam od 10.000 evra i više mora se zaključiti kod javnog beležnika (solemnizacija) i isplatiti preko računa, ne u gotovini.",
         body: { d in
             d.articleCount = 0
             var b: [Block] = [.title("UGOVOR O ZAJMU")]
             b += d.intro(["lender": "Zajmodavac", "borrower": "Zajmoprimac"])
-            b += d.article("Zajmodavac daje Zajmoprimcu na zajam novčani iznos od \(d.amount("amount")). Zajmoprimac potpisom ovog ugovora potvrđuje da je ovaj iznos primio u celosti.")
+            b += d.article(d.loanNeedsNotary
+                ? "Zajmodavac daje Zajmoprimcu na zajam novčani iznos od \(d.amount("amount")). Zajmodavac uplaćuje ovaj iznos na tekući račun Zajmoprimca broj ____________________ u roku od 3 dana od zaključenja ovog ugovora."
+                : "Zajmodavac daje Zajmoprimcu na zajam novčani iznos od \(d.amount("amount")). Zajmoprimac potpisom ovog ugovora potvrđuje da je ovaj iznos primio u celosti.")
             b += d.article("Zajmoprimac se obavezuje da pozajmljeni iznos vrati Zajmodavcu najkasnije do \(d.date("due")) godine. Zajam je beskamatni.")
             b += d.article("Ako Zajmoprimac ne vrati iznos u roku, dužan je da Zajmodavcu plati i zakonsku zateznu kamatu od dana dospeća do dana isplate.")
             return b + closing(d, copies: 2)
@@ -246,6 +250,13 @@ final class ContractDraft: ObservableObject {
     func article(_ text: String) -> [ContractTemplate.Block] {
         articleCount += 1
         return [.article("Član \(articleCount)."), .para(text)]
+    }
+
+    /// Loans of 10.000 EUR or more must be notarized and paid through a bank account.
+    /// ponytail: fixed rough rates (117 RSD, 1 USD = 1 EUR) to warn early; the notary applies the NBS rate.
+    var loanNeedsNotary: Bool {
+        guard template?.id == "loan", let n = Int(text("amount").filter(\.isNumber)) else { return false }
+        return currency == "RSD" ? n >= 1_170_000 : n >= 10_000
     }
 
     /// Owner on the registration card differs from the seller: worth a look before signing.
@@ -493,10 +504,36 @@ struct ContractView: View {
     }
 
     /// Big prompt for the next card, the same look as the reader screen.
+    /// The card in the reader was already taken for a party: the next card waits until it is out.
+    private var removeFirst: ContractTemplate.Role? {
+        guard case .read = monitor.state, let c = monitor.current, let t = draft.template else { return nil }
+        return t.roles.first { draft.parties[$0.key]?.id == c.id }
+    }
+
     @ViewBuilder private func capture(_ r: ContractTemplate.Role) -> some View {
         VStack(spacing: 12) {
             if case .reading(let step) = monitor.state {
                 ReadingProgress(step: step).padding(-40)
+            } else if let done = removeFirst {
+                Image(systemName: "eject")
+                    .font(.system(size: 38, weight: .light)).foregroundStyle(.orange)
+                    .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion)
+                    .frame(width: 96, height: 96).background(Circle().fill(Color.orange.opacity(0.12)))
+                Text(t("Izvadite karticu: \(done.title.lowercased())")).font(.title3.weight(.semibold))
+                Text(t("Upisana je. Kada je izvadite, ubacite \(r.kind == .vehicle ? "saobraćajnu dozvolu" : "ličnu kartu: " + r.title.lowercased())."))
+                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
+            } else if case .failed(let msg) = monitor.state {
+                Image(systemName: "xmark.octagon").font(.system(size: 38, weight: .light)).foregroundStyle(.red)
+                    .frame(width: 96, height: 96).background(Circle().fill(Color.red.opacity(0.1)))
+                Text(t("Čitanje nije uspelo")).font(.title3.weight(.semibold))
+                Text(t(msg)).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
+                Button(t("Pokušaj ponovo")) { monitor.readNow() }.buttonStyle(SoftButtonStyle(prominent: true)).padding(.top, 4)
+            } else if case .unreadableCard = monitor.state {
+                Image(systemName: "exclamationmark.triangle").font(.system(size: 38, weight: .light)).foregroundStyle(.orange)
+                    .frame(width: 96, height: 96).background(Circle().fill(Color.orange.opacity(0.12)))
+                Text(t("Kartica ne odgovara")).font(.title3.weight(.semibold))
+                Text(t("Izvadite karticu, proverite da je okrenuta čipom prema čitaču i ubacite je ponovo."))
+                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
             } else {
                 Image(systemName: r.kind == .vehicle ? "car.side" : "person.text.rectangle")
                     .font(.system(size: 40, weight: .light)).foregroundStyle(Color.brand)
@@ -516,6 +553,7 @@ struct ContractView: View {
         .background(RoundedRectangle(cornerRadius: 14).fill(Color.primary.opacity(0.03)))
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.secondary.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [6, 4])))
         .transition(.opacity.combined(with: .scale(scale: 0.98)))
+        .animation(anim, value: monitor.state)
         .id(r.key)
     }
 
@@ -598,6 +636,10 @@ struct ContractView: View {
             .padding(.top, 6)
             if !missing.isEmpty {
                 Text(t("Upišite: " + missing.joined(separator: ", ").lowercased())).font(.callout).foregroundStyle(.secondary)
+            }
+            if draft.loanNeedsNotary {
+                Label(t("Ovaj iznos traži javnog beležnika: ugovor se zaključuje kod njega (solemnizacija), a novac se uplaćuje na račun. Ugovor je zato napisan sa uplatom na račun."),
+                      systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
             if let note = tpl.note {
                 Label(t(note), systemImage: "info.circle").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

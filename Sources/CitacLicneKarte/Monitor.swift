@@ -101,8 +101,8 @@ final class CardMonitor: ObservableObject {
     private func slotChanged(_ st: TKSmartCardSlot.State) {
         switch st {
         // Card or reader removed: clear the right side, the read list stays in the sidebar
-        case .missing: current = nil; pinTries = nil; state = .noReader
-        case .empty: current = nil; pinTries = nil; state = .waitingForCard
+        case .missing: generation += 1; current = nil; pinTries = nil; state = .noReader
+        case .empty: generation += 1; current = nil; pinTries = nil; state = .waitingForCard
         case .probing: state = .reading(.detect)
         case .muteCard: state = .unreadableCard
         case .validCard: readNow()
@@ -110,38 +110,60 @@ final class CardMonitor: ObservableObject {
         }
     }
 
+    /// Every insertion and removal gets a new number; a read finishing for an older one is dropped,
+    /// so a card swapped during reading never shows the previous card.
+    private var generation = 0
+
     func readNow() {
-        guard readTask == nil, let slot, let card = slot.makeSmartCard() else { return }
+        guard let slot else { return }
+        generation += 1
+        let gen = generation
+        readTask?.cancel()
         state = .reading(.detect)
         let atr = [UInt8](slot.atr?.bytes ?? Data())
         readTask = Task {
-            defer { readTask = nil }
-            do {
-                let doc = try await withSession(card) { io in
-                    var reader = CardReader(io: SmartCardIO(card: card, atr: atr))
-                    reader.progress = { step in Task { @MainActor in self.state = .reading(step) } }
-                    return try await reader.read()
+            defer { if gen == generation { readTask = nil } }
+            var lastError: Error?
+            // Right after insertion the system card driver can hold the reader for a moment: retry
+            for attempt in 0..<3 {
+                if attempt > 0 { try? await Task.sleep(for: .milliseconds(800)) }
+                guard gen == generation, let card = slot.makeSmartCard() else { return }
+                do {
+                    let doc = try await withSession(card) { io in
+                        var reader = CardReader(io: SmartCardIO(card: card, atr: atr))
+                        reader.progress = { step in Task { @MainActor in if gen == self.generation { self.state = .reading(step) } } }
+                        return try await reader.read()
+                    }
+                    guard gen == generation else { return }
+                    finishRead(doc)
+                    return
+                } catch {
+                    lastError = error
+                    if case CardError.unknownCard = error { break }
                 }
-                current = doc
-                // The same card read again moves to the top instead of a second row
-                history.removeAll { $0.sameData(as: doc) }
-                history.insert(doc, at: 0)
-                if case .doc = route { route = .live }
-                state = .read
-                // Only on the reader screen: guest registration and contracts read cards for other work
-                let onReader: Bool = switch route { case nil, .live?, .doc?: true; default: false }
-                if onReader && UserDefaults.standard.bool(forKey: Output.autoPrintKey) {
-                    Output.print(doc, cyrillic: Script.isCyrillic, instant: true)
-                }
-                if doc.kind != .medical && doc.kind != .vehicle {
-                    refreshCertificateAutoSelect()
-                    // Outside the read: the next card can be read while this one's certificates load
-                    let id = doc.id
-                    Task { await self.loadCertificatesAndPIN(for: id) }
-                }
-            } catch {
-                state = .failed(error.localizedDescription)
             }
+            guard gen == generation else { return }
+            state = .failed(lastError?.localizedDescription ?? "Čitanje nije uspelo.")
+        }
+    }
+
+    private func finishRead(_ doc: CardDocument) {
+        current = doc
+        // The same card read again moves to the top instead of a second row
+        history.removeAll { $0.sameData(as: doc) }
+        history.insert(doc, at: 0)
+        if case .doc = route { route = .live }
+        state = .read
+        // Only on the reader screen: guest registration and contracts read cards for other work
+        let onReader: Bool = switch route { case nil, .live?, .doc?: true; default: false }
+        if onReader && UserDefaults.standard.bool(forKey: Output.autoPrintKey) {
+            Output.print(doc, cyrillic: Script.isCyrillic, instant: true)
+        }
+        if doc.kind != .medical && doc.kind != .vehicle {
+            refreshCertificateAutoSelect()
+            // Outside the read: the next card can be read while this one's certificates load
+            let id = doc.id
+            Task { await self.loadCertificatesAndPIN(for: id) }
         }
     }
 

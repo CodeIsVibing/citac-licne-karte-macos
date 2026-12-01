@@ -151,6 +151,12 @@ struct GuestView: View {
                 }
                 if case .reading(let step) = monitor.state {
                     ReadingProgress(step: step).padding(-40).padding(.vertical, 8)
+                } else if case .failed(let msg) = monitor.state {
+                    HStack(spacing: 10) {
+                        Label(t("Čitanje nije uspelo: \(msg)"), systemImage: "xmark.octagon.fill").foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button(t("Pokušaj ponovo")) { monitor.readNow() }.buttonStyle(SoftButtonStyle())
+                    }
                 } else {
                     if let g = monitor.current, g.kind != .medical, g.kind != .vehicle {
                         HStack(spacing: 12) {

@@ -30,6 +30,7 @@ export default {
       `Verzija aplikacije: ${clean(m.version)}`,
       `macOS: ${clean(m.os)}`,
       `Mac: ${clean(m.model)}`,
+      `Oznaka instalacije: ${clean(m.install)}`,
       reply ? `Odgovor na: ${reply}` : "Adresa za odgovor nije ostavljena",
     ];
     if (m.details) lines.push("", "Tehnički podaci:", String(m.details).slice(0, 8000));

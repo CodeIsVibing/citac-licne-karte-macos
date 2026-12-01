@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.17.0 (2026-12-01)
+
+- **Čitanje kartica posle zamene:** kada sistemski drajver kartice na trenutak zauzme čitač, čitanje se ponavlja do 3 puta umesto da odmah padne. Kartica zamenjena usred čitanja više ne ostaje neočitana: svako ubacivanje ima svoj redni broj i rezultat prethodne kartice se odbacuje.
+- **Ugovori:** posle upisa kartice stoji korak „Izvadite karticu“ dok se kartica ne izvadi, pa tek onda „Ubacite ličnu kartu: kupac“. Greška u čitanju i kartica koja ne odgovara se sada vide i na ovom ekranu, uz „Pokušaj ponovo“. Prijava gosta takođe prikazuje grešku.
+- **Ugovori, usklađeno sa propisima:** zajam od 10.000 evra i više nosi upozorenje (solemnizacija kod javnog beležnika, isplata preko računa) i ugovor tada predviđa uplatu na račun. Kupoprodaja vozila: kupac se obavezuje da promenu vlasništva izvrši u zakonskom roku. Zakup stana: napomena o prijavi prihoda od zakupa Poreskoj upravi.
+- **Provera potpisa:** kada dokument ima više potpisa, na vrhu piše koliko ih je i koji pokriva trenutnu verziju; svaki potpis ima oznaku „Važi za trenutnu verziju dokumenta“ ili „Dat na raniju verziju dokumenta“.
+- **Poruke:** uz svaku poruku ide nasumična oznaka instalacije (bez ličnih podataka), vidljiva i u formi.
+
 ## v2.16.1 (2026-12-01)
 
 - Repozitorijum: uklonjen keš fajl Cloudflare alata (`worker/.cloudflare/`) koji je slučajno ušao u v2.16.0, i dodat u `.gitignore`. Aplikacija se ne menja.

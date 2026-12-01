@@ -58,6 +58,7 @@ struct VerifyView: View {
                 verdict(icon: "minus.circle", color: .secondary, title: "U ovom PDF-u nema elektronskog potpisa",
                         text: "Skeniran ili nacrtan potpis na papiru nije elektronski potpis. Dokument potpisan elektronski nosi potpis u samom fajlu.")
             }
+            if sigs.count > 1 { summary(sigs) }
             ForEach(Array(sigs.enumerated()), id: \.element.id) { i, s in card(s, number: sigs.count > 1 ? i + 1 : nil) }
             if !sigs.isEmpty {
                 Text(t("Opoziv sertifikata se proverava preko interneta kada je veza dostupna.")).font(.caption).foregroundStyle(.tertiary)
@@ -65,11 +66,32 @@ struct VerifyView: View {
         }
     }
 
+    /// Several signatures: how many, and which one covers the document as it is now.
+    private func summary(_ sigs: [PDFSignature]) -> some View {
+        let current = sigs.lastIndex { $0.coverage == .wholeDocument }
+        let changed = sigs.last?.changedAt ?? sigs.compactMap(\.changedAt).max()
+        return Label {
+            Text(t(current.map { "Potpisa u dokumentu: \(sigs.count). Trenutnu verziju dokumenta pokriva potpis broj \($0 + 1) (\(sigs[$0].signer)); raniji potpisi su dati na ranije verzije." }
+                   ?? "Potpisa u dokumentu: \(sigs.count). Nijedan ne pokriva trenutnu verziju: dokument je dopunjen posle poslednjeg potpisa\(changed.map { " (" + Self.time($0) + ")" } ?? "")."))
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: current == nil ? "exclamationmark.triangle.fill" : "list.number").foregroundStyle(current == nil ? .orange : .secondary)
+        }
+        .font(.callout)
+    }
+
     private func card(_ s: PDFSignature, number: Int?) -> some View {
         let v = Self.verdict(s)
+        let covers = s.coverage == .wholeDocument
         return VStack(alignment: .leading, spacing: 0) {
             verdict(icon: v.icon, color: v.color, title: (number.map { "\($0). " } ?? "") + v.title, text: v.text)
                 .padding(14)
+            Label(t(covers ? "Važi za trenutnu verziju dokumenta" : "Dat na raniju verziju dokumenta"),
+                  systemImage: covers ? "checkmark.circle.fill" : "clock.arrow.circlepath")
+                .font(.caption.weight(.medium)).foregroundStyle(covers ? Color.green : Color.secondary)
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .background(Capsule().fill((covers ? Color.green : Color.secondary).opacity(0.12)))
+                .padding(.horizontal, 14).padding(.bottom, 12)
             Divider()
             VStack(spacing: 0) {
                 row(s.isDocumentTimestamp ? "Izdao žig" : "Potpisao", s.signer)

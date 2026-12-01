@@ -6,6 +6,14 @@ import SwiftUI
 enum Support {
     static let endpoint = URL(string: "https://citac-licne-karte-kontakt.akl-okidac.workers.dev/poruka")!
 
+    /// Random id made once per Mac: messages from the same installation can be matched, without any personal data.
+    static var installID: String {
+        if let id = UserDefaults.standard.string(forKey: "installID") { return id }
+        let id = String(UUID().uuidString.prefix(8))
+        UserDefaults.standard.set(id, forKey: "installID")
+        return id
+    }
+
     static func send(report: Bool, text: String, email: String, details: String?) async throws {
         var req = URLRequest(url: endpoint, timeoutInterval: 20)
         req.httpMethod = "POST"
@@ -13,6 +21,7 @@ enum Support {
         var body: [String: String] = [
             "kind": report ? "report" : "message", "text": text, "email": email,
             "version": Repo.version, "os": ProcessInfo.processInfo.operatingSystemVersionString, "model": macModel,
+            "install": installID,
         ]
         if let details { body["details"] = details }
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
@@ -162,6 +171,8 @@ struct ContactView: View {
                 }
                 Toggle(t("Priloži tehničke podatke (verzija, macOS, čitač i odgovor kartice, bez ličnih podataka)"), isOn: $attach)
                     .toggleStyle(.checkbox)
+                Text(t("Oznaka ove instalacije: \(Support.installID). Šalje se uz svaku poruku, da bismo znali da više poruka stiže sa istog Mac-a."))
+                    .font(.caption).foregroundStyle(.tertiary).textSelection(.enabled)
                 HStack(spacing: 10) {
                     Button { Task { await send() } } label: { Label(t("Pošalji"), systemImage: "paperplane") }
                         .buttonStyle(SoftButtonStyle(prominent: true))
