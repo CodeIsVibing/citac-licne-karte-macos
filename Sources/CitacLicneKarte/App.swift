@@ -11,6 +11,7 @@ struct CitacApp: App {
     init() {
         if CommandLine.arguments.contains("--self-test") { SelfTest.run() }
         if CommandLine.arguments.contains("--probe") { Probe.run() }
+        if let i = CommandLine.arguments.firstIndex(of: "--sign-pdf-with-key"), i + 5 < CommandLine.arguments.count { SignCLI.run(Array(CommandLine.arguments[(i + 1)...])) }
         if let i = CommandLine.arguments.firstIndex(of: "--verify-pdf"), i + 1 < CommandLine.arguments.count { VerifyCLI.run(Array(CommandLine.arguments[(i + 1)...])) }
         // --pdf <path>: writes the demo ID printout, for checking the layout
         if let i = CommandLine.arguments.firstIndex(of: "--pdf"), i + 1 < CommandLine.arguments.count,
@@ -78,6 +79,9 @@ final class VirtualCard: CardIO {
     let files: [[UInt8]: [UInt8]]   // file id -> content with header
     let apps: Set<[UInt8]>
     private var selected: [UInt8]?
+    // Signing simulation: PIN, tries counter, raw RSA with a software key
+    var pin = "1234", tries = 3, pinSent = 0
+    var rawRSA: (([UInt8]) -> [UInt8])?
     init(atr: [UInt8], files: [[UInt8]: [UInt8]], apps: Set<[UInt8]>) { self.atr = atr; self.files = files; self.apps = apps }
 
     func transmit(_ a: [UInt8]) async throws -> [UInt8] {
@@ -91,7 +95,17 @@ final class VirtualCard: CardIO {
             // PKCS#15 applet selects (P1 00) answer with an FCI carrying the file size
             return p1 == 0x00 ? [0x62, 0x04, UInt8(f.count >> 8), UInt8(f.count & 0xFF), 0x90, 0x00] : [0x90, 0x00]
         case (0x20, _):
-            return a.count == 4 ? [0x63, 0xC3] : [0x69, 0x82]   // VERIFY counter only
+            if a.count == 4 { return tries == 0 ? [0x69, 0x83] : [0x63, 0xC0 | UInt8(tries)] }   // counter only
+            pinSent += 1
+            guard tries > 0 else { return [0x69, 0x83] }
+            if Array(a[5..<13]) == CardReader.padPIN(pin) { tries = 3; return [0x90, 0x00] }
+            tries -= 1
+            return [0x63, 0xC0 | UInt8(tries)]
+        case (0x22, _):
+            return [0x90, 0x00]
+        case (0x2A, _):
+            guard let rawRSA else { return [0x6D, 0x00] }
+            return rawRSA([a[3]] + Array(a[5..<5 + Int(a[4])])) + [0x90, 0x00]
         case (0xB0, _):
             guard let s = selected, let f = files[s] else { return [0x69, 0x86] }
             let off = Int(a[2]) << 8 | Int(a[3]), le = a[4] == 0 ? 256 : Int(a[4])
@@ -251,6 +265,43 @@ enum SelfTest {
                 check(two.count == 2 && two[0].coverage == .laterSignatures && two[1].coverage == .wholeDocument && two.allSatisfy(\.allGood), "pdf two signatures")
                 check(sigs("modified-after").first?.coverage == .laterChanges, "pdf changed after signing")
                 check(sigs("tampered").first?.integrity == .broken, "pdf tampered")
+
+                // Signing end to end: virtual ID card (PIN, MSE, PSO with the test key) -> CMS -> PDF -> verification
+                let fm = FileManager.default
+                do {
+                if let key = fm.contents(atPath: "Tests/pdf/test-signer-key.der"), let userDER = fm.contents(atPath: "Tests/pdf/user.der"),
+                   let intCert = fm.contents(atPath: "Tests/pdf/int.der").flatMap({ SecCertificateCreateWithData(nil, $0 as CFData) }),
+                   let privKey = SecKeyCreateWithData(key as CFData, [kSecAttrKeyType: kSecAttrKeyTypeRSA, kSecAttrKeyClass: kSecAttrKeyClassPrivate] as CFDictionary, nil) {
+                    let id20 = [UInt8](repeating: 0xAB, count: 20)
+                    let card = VirtualCard(atr: [0x3B], files: [
+                        [0x8F, 0xFF]: [0x02, 0x00, 0x01, 0x60, 0x02, 0x60],
+                        [0x60, 0x01]: [0x01, 0x71, 0x02, 0x00, 20] + id20,      // certificate meta
+                        [0x60, 0x02]: [0x02, 0x71, 0x10, 0x00, 20] + id20,      // public key meta
+                        [0x71, 0x02]: [UInt8](repeating: 0, count: 6) + [0x78, 0x9C] + [UInt8](try! (userDER as NSData).compressed(using: .zlib) as Data),
+                        [0x71, 0x10]: [0x00, 0x05, 0x00, 0x60, 0x05],
+                    ], apps: [[0xF3, 0x81, 0x00, 0x00, 0x02, 0x53, 0x45, 0x52, 0x49, 0x44, 0x01],
+                              [0xA0, 0x00, 0x00, 0x00, 0x63, 0x50, 0x4B, 0x43, 0x53, 0x2D, 0x31, 0x35]])
+                    card.rawRSA = { block in [UInt8]((SecKeyCreateSignature(privKey, .rsaSignatureRaw, Data(block) as CFData, nil) as Data?) ?? Data()) }
+                    let reader = CardReader(io: card)
+                    let ids = try await reader.identities()
+                    check(ids.count == 1 && ids[0].keyFile == [0x60, 0x05], "card identity with key file")
+                    for name in ["plain", "objstm", "signed-pades"] {
+                        let pdf = fm.contents(atPath: "Tests/pdf/\(name).pdf") ?? Data()
+                        let r = try await PDFSigner.sign(pdf, certificate: userDER, name: "Петар Петровић", reason: "Test", location: nil,
+                                                         extraAnchors: [intCert]) { try await reader.signRaw($0, keyFile: [0x60, 0x05], pin: "1234") }
+                        let all = PDFSignatureCheck.check(r.pdf, extraAnchors: [intCert])
+                        check(all.last?.allGood == true && all.last?.coverage == .wholeDocument && all.dropLast().allSatisfy { $0.integrity == .intact },
+                              "sign \(name): \(all.map { "\($0.integrity)/\($0.trust)/\($0.coverage)" })")
+                    }
+                    // Wrong PIN uses one try; with one try left the PIN is never sent
+                    do { _ = try await reader.signRaw([UInt8](repeating: 1, count: 256), keyFile: [0x60, 0x05], pin: "9999"); check(false, "wrong pin accepted") }
+                    catch CardError.pinWrong(let n) { check(n == 2, "wrong pin tries \(n)") }
+                    card.tries = 1
+                    let sentBefore = card.pinSent
+                    do { _ = try await reader.signRaw([UInt8](repeating: 1, count: 256), keyFile: [0x60, 0x05], pin: "1234"); check(false, "last try used") }
+                    catch CardError.pinLastTry { check(card.pinSent == sentBefore, "pin sent on last try") }
+                } else { check(false, "signing fixtures missing") }
+                } catch { check(false, "signing: \(error)") }
             } else {
                 print("note: Tests/pdf not found, PDF fixtures skipped")
             }
@@ -312,5 +363,34 @@ enum VerifyCLI {
                   "| qualified: \(s.qualified) | time: \(s.signedAt.map { "\($0)" } ?? "nil") (\(s.timeSource.map { "\($0)" } ?? "-")) | ts: \(s.isDocumentTimestamp) | ok: \(s.allGood)")
         }
         exit(0)
+    }
+}
+
+// MARK: - Sign with a software key (--sign-pdf-with-key in.pdf out.pdf key-pkcs1.der cert.der anchor.der), for testing the PDF/CMS path without a card.
+
+enum SignCLI {
+    static func softwareSigner(_ keyDER: Data) -> ([UInt8]) async throws -> [UInt8] {
+        let key = SecKeyCreateWithData(keyDER as CFData, [kSecAttrKeyType: kSecAttrKeyTypeRSA, kSecAttrKeyClass: kSecAttrKeyClassPrivate] as CFDictionary, nil)
+        return { block in
+            guard let key, let sig = SecKeyCreateSignature(key, .rsaSignatureRaw, Data(block) as CFData, nil) else { throw PDFError.malformed("test key") }
+            return [UInt8](sig as Data)
+        }
+    }
+
+    static func run(_ a: [String]) {
+        let sem = DispatchSemaphore(value: 0)
+        Task.detached {
+            do {
+                let fm = FileManager.default
+                guard let pdf = fm.contents(atPath: a[0]), let key = fm.contents(atPath: a[2]), let cert = fm.contents(atPath: a[3]),
+                      let anchor = fm.contents(atPath: a[4]).flatMap({ SecCertificateCreateWithData(nil, $0 as CFData) }) else { print("cannot read inputs"); exit(1) }
+                let r = try await PDFSigner.sign(pdf, certificate: cert, name: "Petar Petrović", reason: "Test potpisa", location: "Beograd",
+                                                 extraAnchors: [anchor], rawSign: softwareSigner(key))
+                try r.pdf.write(to: URL(fileURLWithPath: a[1]))
+                print("signed:", a[1], "| integrity:", r.check.map { "\($0.integrity)" } ?? "-", "| trust:", r.check.map { "\($0.trust)" } ?? "-")
+                exit(0)
+            } catch { print("ERROR:", error.localizedDescription); exit(1) }
+        }
+        sem.wait()
     }
 }

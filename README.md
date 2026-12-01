@@ -31,6 +31,10 @@ Potreban je macOS 14 (Sonoma) ili noviji, na Apple Silicon ili Intel Mac-u.
 - **Upozorenje za istek:** narandžasto kada dokument ističe za manje od 60 dana, crveno kada je istekao.
 - **Prijava na eUpravu i eFakturu** u Safari-ju, Chrome-u, Brave-u i Firefox-u.
 - **Promena PIN-a** lične karte, uz prikaz broja preostalih pokušaja.
+- **Sertifikat i PIN:** na ekranu lične karte piše do kada važi sertifikat za eUpravu i koliko je PIN pokušaja preostalo. Mesec dana pre isteka stiže upozorenje, a dugme „Podseti me pre isteka“ zakazuje obaveštenja u macOS-u.
+- **Potpiši PDF:** potpis PDF-a sertifikatom sa lične karte, u PAdES formatu koji prepoznaje Adobe. Original ostaje nepromenjen, potpisana kopija se čuva pored njega. Aplikacija nikad ne troši poslednji PIN pokušaj.
+- **Provera potpisa:** ko je potpisao PDF, kada, i da li je dokument menjan posle potpisa. Prepoznaje MUP (lična karta), potpis u oblaku (eID) i Poštu.
+- **Vodič „Šta mi treba?“** za elektronski potpis: potpis telefonom, promena telefona, greške u aplikaciji ConsentID, istekao sertifikat, zaključan PIN.
 - **Ažuriranje:** dugme „Proveri ažuriranja“ u bočnoj traci i u meniju. Kada izađe nova verzija, aplikacija je instalira jednim klikom sa GitHub-a.
 
 ## Prijava na eUpravu i eFakturu

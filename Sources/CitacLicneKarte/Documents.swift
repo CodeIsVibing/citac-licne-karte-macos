@@ -32,6 +32,11 @@ struct CardDocument: Identifiable, Hashable, Codable {
     /// Certificates on the chip (ID cards from 2014), read after the personal data.
     var certificates: [CertInfo]?
 
+    /// The certificate for signing documents: the non-repudiation one when the card has it.
+    var signingCertificate: CertInfo? {
+        certificates?.first { $0.nonRepudiation == true } ?? certificates?.first
+    }
+
     /// The certificate used for eUprava login (the one without non-repudiation, when there are two).
     var loginCertificate: CertInfo? {
         certificates?.first { !$0.signingOnly } ?? certificates?.first
@@ -71,6 +76,8 @@ struct CertInfo: Hashable, Codable {
     let notAfter: Date
     let signingOnly: Bool   // key usage has non-repudiation only (qualified signing certificate)
     let qualified: Bool     // has the qcStatements extension
+    /// Key usage includes non-repudiation (meant for signing). Optional: history saved by 2.10 lacks it.
+    let nonRepudiation: Bool?
     let der: Data
 
     init?(der: Data) {
@@ -83,6 +90,7 @@ struct CertInfo: Hashable, Codable {
         notAfter = Date(timeIntervalSinceReferenceDate: na.doubleValue)
         let bits = ((v[kSecOIDKeyUsage as String] as? [String: Any])?[kSecPropertyKeyValue as String] as? NSNumber)?.uint32Value ?? 0
         signingOnly = bits & 0x2 != 0 && bits & 0x1 == 0   // non-repudiation without digital signature
+        nonRepudiation = bits & 0x2 != 0
         let parts = (v[kSecOIDX509V1IssuerName as String] as? [String: Any])?[kSecPropertyKeyValue as String] as? [[String: Any]] ?? []
         issuer = parts.first { ($0[kSecPropertyKeyLabel as String] as? String) == (kSecOIDCommonName as String) }?[kSecPropertyKeyValue as String] as? String ?? ""
         // id-pe-qcStatements, 1.3.6.1.5.5.7.1.3

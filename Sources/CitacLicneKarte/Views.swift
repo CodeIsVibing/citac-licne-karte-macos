@@ -2,7 +2,7 @@ import SwiftUI
 import UserNotifications
 
 enum Route: Hashable {
-    case live, firefox, pin, signature, verify
+    case live, firefox, pin, signature, verify, sign
     case doc(UUID)
 }
 
@@ -55,6 +55,7 @@ struct RootView: View {
                     Label("Prijava na eUpravu", systemImage: firefox.systemDriver || firefox.ready ? "checkmark.seal" : "exclamationmark.triangle")
                         .hoverRow().tag(Route.firefox)
                     Label("Elektronski potpis", systemImage: "signature").hoverRow().tag(Route.signature)
+                    Label("Potpiši PDF", systemImage: "square.and.pencil").hoverRow().tag(Route.sign)
                     Label("Provera potpisa", systemImage: "checkmark.shield").hoverRow().tag(Route.verify)
                     Label("Promena PIN-a", systemImage: "key").hoverRow().tag(Route.pin)
                 }
@@ -82,6 +83,7 @@ struct RootView: View {
                 case .pin: PinView()
                 case .signature: SignatureView()
                 case .verify: VerifyView()
+                case .sign: SignPDFView()
                 case .doc(let id):
                     if let d = monitor.history.first(where: { $0.id == id }) { DocumentView(doc: d, fromHistory: true) }
                     else { LiveView() }
@@ -94,6 +96,7 @@ struct RootView: View {
             if CommandLine.arguments.contains("--show-login") { monitor.route = .firefox }  // screenshots
             if CommandLine.arguments.contains("--show-signature") { monitor.route = .signature }
             if CommandLine.arguments.contains("--show-verify") { monitor.route = .verify }
+            if CommandLine.arguments.contains("--show-sign") { monitor.route = .sign }
             await updater.checkIfStale()
             // --auto-update: runs the same update as the Ažuriraj button (used to test updates)
             if CommandLine.arguments.contains("--auto-update"), case .available = updater.state {
@@ -955,6 +958,7 @@ extension View {
 /// Guides the user to the free qualified cloud signature of the eID portal. Login there
 /// works with the ID card through this app, or with the ConsentID mobile app.
 struct SignatureView: View {
+    @EnvironmentObject var monitor: CardMonitor
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
@@ -972,6 +976,17 @@ struct SignatureView: View {
                     Button("Saznajte više") { NSWorkspace.shared.open(URL(string: "https://cloud.eid.gov.rs/ca")!) }
                         .buttonStyle(SoftButtonStyle())
                 }
+
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "square.and.pencil").foregroundStyle(Color.brand)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("PDF možete da potpišete i ličnom kartom, direktno u ovoj aplikaciji, bez portala.")
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("Potpiši PDF ličnom kartom") { monitor.route = .sign }.buttonStyle(SoftButtonStyle()).controlSize(.small)
+                    }
+                }
+                .font(.callout).padding(12)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color.brand.opacity(0.07)))
 
                 steps("Prvi put (jednom)", [
                     "Napravite nalog na eid.gov.rs, ako ga nemate. Prijava ide ličnom kartom, preko ove aplikacije.",

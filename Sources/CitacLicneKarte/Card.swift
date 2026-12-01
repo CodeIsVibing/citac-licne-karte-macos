@@ -15,6 +15,7 @@ enum CardError: LocalizedError {
     case pinInvalid
     case pinWrong(triesLeft: Int)
     case pinBlocked
+    case pinLastTry
     case notSupported
 
     var errorDescription: String? {
@@ -30,6 +31,8 @@ enum CardError: LocalizedError {
                           : "PIN nije tačan. Ostalo je još \(n) pokušaja pre zaključavanja kartice."
         case .pinBlocked:
             return "PIN je zaključan posle previše pogrešnih pokušaja. Za otključavanje je potreban PUK ili odlazak u MUP."
+        case .pinLastTry:
+            return "Na kartici je ostao samo jedan pokušaj za PIN. Aplikacija ga ne koristi, da se kartica ne bi zaključala greškom. Ako ste sigurni u PIN, promenite ga u „Promena PIN-a“: tačan unos vraća brojač na 3."
         case .notSupported:
             return "Ova kartica ne podržava ovu radnju."
         }
@@ -315,20 +318,59 @@ struct CardReader {
     /// Certificates on the card (PKCS#15 index 8FFF, class 1 entries: 6-byte header, then zlib).
     /// Same layout the card driver uses (Extension/Token.swift).
     func certificates() async throws -> [CertInfo] {
+        try await identities().map(\.cert)
+    }
+
+    /// Certificates paired with their private key files by the 20-byte id in the meta files.
+    /// Class 2 entries are public key files that name their private key at bytes 3..4.
+    func identities() async throws -> [(cert: CertInfo, keyFile: [UInt8]?)] {
         try await selectCrypto()
         let index = try await readEF([0x8F, 0xFF])
         guard index.count >= 2 else { return [] }
         let count = min(Int(index[0]) | Int(index[1]) << 8, (index.count - 2) / 2)
-        var out: [CertInfo] = []
+        var certs: [(id: [UInt8], cert: CertInfo)] = []
+        var keys: [[UInt8]: [UInt8]] = [:]
         for i in 0..<count {
             let p = 2 + 2 * i
-            guard let meta = try? await readEF([index[p + 1], index[p]]), meta.count >= 4, meta[0] == 0x01,
-                  let raw = try? await readEF([meta[1], meta[2]]), raw.count > 8,
-                  let der = try? (Data(raw[8...]) as NSData).decompressed(using: .zlib) as Data,
-                  let info = CertInfo(der: der) else { continue }
-            out.append(info)
+            guard let meta = try? await readEF([index[p + 1], index[p]]), meta.count >= 4 else { continue }
+            let labelEnd = 4 + Int(meta[3])
+            let id: [UInt8] = labelEnd + 21 <= meta.count && meta[labelEnd] == 20 ? Array(meta[labelEnd + 1..<labelEnd + 21]) : []
+            switch meta[0] {
+            case 0x01:
+                guard let raw = try? await readEF([meta[1], meta[2]]), raw.count > 8,
+                      let der = try? (Data(raw[8...]) as NSData).decompressed(using: .zlib) as Data,
+                      let info = CertInfo(der: der) else { continue }
+                certs.append((id, info))
+            case 0x02:
+                guard !id.isEmpty, let pub = try? await readEF([meta[1], meta[2]]), pub.count >= 5, pub[0] == 0x00, pub[1] == 0x05 else { continue }
+                keys[id] = [pub[3], pub[4]]
+            default: break
+            }
         }
-        return out
+        return certs.map { ($0.cert, $0.id.isEmpty ? nil : keys[$0.id]) }
+    }
+
+    /// Raw RSA with a card key: VERIFY, MSE SET, PSO COMPUTE DIGITAL SIGNATURE (same APDUs as the driver).
+    /// Never sends the PIN when one try or none is left: the last try stays with the user.
+    func signRaw(_ block: [UInt8], keyFile: [UInt8], pin: String) async throws -> [UInt8] {
+        guard Self.validPIN(pin) else { throw CardError.pinInvalid }
+        guard keyFile.count == 2, (128...256).contains(block.count) else { throw CardError.notSupported }
+        try await selectCrypto()
+        switch Self.triesLeft(try await io.transmit(APDU.build(0x00, 0x20, 0x00, 0x80))) {
+        case 0?: throw CardError.pinBlocked
+        case 1?: throw CardError.pinLastTry
+        default: break
+        }
+        let v = try await io.transmit(APDU.build(0x00, 0x20, 0x00, 0x80, data: Self.padPIN(pin)))
+        guard APDU.ok(v) else {
+            let n = Self.triesLeft(v) ?? -1
+            throw n == 0 ? CardError.pinBlocked : CardError.pinWrong(triesLeft: max(n, 0))
+        }
+        let mse = try await io.transmit(APDU.build(0x00, 0x22, 0x41, 0xB6, data: [0x80, 0x01, 0x00, 0x84, 0x02] + keyFile))
+        guard APDU.ok(mse) else { throw CardError.io("izbor ključa") }
+        let pso = try await io.transmit(APDU.build(0x00, 0x2A, 0x9E, block[0], data: Array(block[1...]), le: 256))
+        guard APDU.ok(pso), pso.count > 2 else { throw CardError.io("potpis") }
+        return Array(pso.dropLast(2))
     }
 
     /// Selects an elementary file in the current applet and reads it whole (size from the FCI).

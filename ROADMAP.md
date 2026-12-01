@@ -37,9 +37,10 @@ Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikaci
 
 - **Saobraćajna dozvola:** urađeno u v2.3.0 (BER format iz Baš Čelika). Proveriti na pravoj saobraćajnoj sa `--probe` čim bude dostupna.
 - **Overa zdravstvene knjižice sa RFZO-a.** Datum overe se ne upisuje na karticu. Baš Čelik ga preuzima sa `rfzo.rs/api_overa.php` uz ključ sa njihove stranice. Za sada aplikacija nudi link ka proveri na rfzo.rs.
-- **Elektronsko potpisivanje PDF-a** sertifikatom sa lične karte. Baš Čelik ima ovaj deo (`internal/gui/docSigner`). Pre ugradnje proveriti pravni status potpisa sa lične karte, jer država najavljuje kvalifikovani potpis u oblaku za građane.
+- **Elektronsko potpisivanje PDF-a:** urađeno u v2.12.0 (PAdES, potpis preko APDU komandi aplikacije, bez keychain-a). Proveriti na pravoj kartici: nova kartica (SCE 8.0) ima jedan sertifikat; da li ima nonRepudiation vidi se u `--probe`.
+- **Provera potpisanog PDF-a:** urađeno u v2.11.0. Dodati korene Halcom, E-Smart i PKS kada se nađu na zvaničnim sajtovima sa objavljenim otiscima.
 - **ePorezi.** Portal traži aplikaciju Smartbox. Baš Čelik ume da je emulira (`internal/smartbox`).
-- **Čitanje sertifikata** (ko je izdao, do kada važi) na ekranu lične karte.
+- **Čitanje sertifikata:** urađeno u v2.10.0 (rok važenja i brojač PIN-a na ekranu lične karte, podsetnik pre isteka).
 
 ## Druge upotrebe čitača i kartice
 

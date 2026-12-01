@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.12.0 (2026-12-01)
+
+- Novi ekran „Potpiši PDF“: potpis PDF-a sertifikatom sa lične karte, direktno u aplikaciji. Tri koraka: dokument, lična karta, PIN. Original ostaje nepromenjen, a potpisana kopija se čuva pored njega kao „ime-potpisan.pdf“.
+- Potpis je u PAdES formatu (ETSI.CAdES.detached), koji prepoznaju Adobe Reader i ostali alati. Dodaje se kao nov potpis, pa raniji potpisi u dokumentu ostaju važeći.
+- Kada kartica ima dva sertifikata, aplikacija bira onaj namenjen potpisu. Ako sertifikat nema tu namenu, aplikacija to jasno kaže i predlaže potpis u oblaku.
+- PIN se unosi u aplikaciji i nikad se ne šalje kartici kada je ostao samo jedan pokušaj.
+- Posle potpisa aplikacija sama proverava potpisan fajl pre čuvanja.
+- Ekran „Elektronski potpis“ ima prečicu ka potpisivanju ličnom kartom.
+
 ## v2.11.0 (2026-12-01)
 
 - Novi ekran „Provera potpisa“: prevucite potpisan PDF i aplikacija pokazuje ko ga je potpisao, kada, ko je izdao sertifikat i da li je dokument menjan posle potpisa. Radi i za PDF sa više potpisa i za vremenske žigove.
