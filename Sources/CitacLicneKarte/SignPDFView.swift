@@ -16,6 +16,7 @@ struct SignPDFView: View {
     @State private var results: [Outcome] = []
     @State private var dropHover = false
     @AppStorage("visibleSignature") private var visible = true
+    @AppStorage("signTimestamp") private var timestamp = true
 
     struct Outcome: Identifiable {
         let id = UUID()
@@ -186,6 +187,9 @@ struct SignPDFView: View {
             Toggle(t("Prikaži potpis na stranici"), isOn: $visible)
                 .toggleStyle(.checkbox)
                 .help(t("Pečat sa imenom, datumom i vrstom potpisa, dole desno na poslednjoj strani. Vidi se u svakom programu i na papiru."))
+            Toggle(t("Dodaj vremenski žig (potrebna internet veza)"), isOn: $timestamp)
+                .toggleStyle(.checkbox)
+                .help(t("Nezavisna služba potvrđuje tačno vreme potpisa, pa potpis ostaje proverljiv i posle isteka sertifikata. Šalje se samo otisak potpisa, ne i dokument."))
             if let n = tries {
                 if n <= 1 {
                     Text(t(n == 0 ? "PIN je zaključan. Otključava se u policijskoj upravi."
@@ -222,6 +226,10 @@ struct SignPDFView: View {
                                 Text(t(f)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                             } else if !r.ok, let c = r.check {
                                 Text(t(VerifyView.verdict(c).text)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            } else if timestamp, r.check?.timeSource != .timestamp {
+                                Text(t("Bez vremenskog žiga: služba za žig nije bila dostupna. Potpis je ispravan.")).font(.caption).foregroundStyle(.secondary)
+                            } else if r.check?.timeSource == .timestamp {
+                                Text(t("Vreme potpisa potvrđeno vremenskim žigom.")).font(.caption).foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -284,7 +292,8 @@ struct SignPDFView: View {
                     let original = Self.isPDF(file) ? try Data(contentsOf: file) : try Output.pdf(fromDocument: file)
                     let stamp = visible ? SignatureStamp.lines(name: cert.subject, qualified: cert.nonRepudiation == true && cert.qualified) : nil
                     let signed = try await PDFSigner.sign(original, certificate: cert.der, name: cert.subject,
-                                                          reason: reason.trimmingCharacters(in: .whitespaces), location: nil, stamp: stamp) { block in
+                                                          reason: reason.trimmingCharacters(in: .whitespaces), location: nil, stamp: stamp,
+                                                          timestamp: timestamp) { block in
                         try await monitor.withCard { try await $0.signRaw(block, keyFile: keyFile, pin: enteredPIN) }
                     }
                     monitor.pinTries = 3   // a correct PIN resets the counter

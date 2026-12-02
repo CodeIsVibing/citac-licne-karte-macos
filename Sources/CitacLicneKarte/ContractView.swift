@@ -26,7 +26,8 @@ struct ContractTemplate: Identifiable {
 }
 
 extension ContractTemplate {
-    static let all: [ContractTemplate] = [vehicleSale, goodsSale, flatLease, loan, powerOfAttorney]
+    static let all: [ContractTemplate] = [vehicleSale, goodsSale, flatLease, loan, powerOfAttorney,
+                                          receipt, deposit, gift, vehicleAuthorization, flatHandover]
 
     @MainActor static func closing(_ d: ContractDraft, copies: Int) -> [Block] {
         [.article("Član \(d.articleCount + 1)."),
@@ -125,6 +126,99 @@ extension ContractTemplate {
             return b + closing(d, copies: 2)
         })
 
+    static let receipt = ContractTemplate(
+        id: "receipt", title: "Priznanica", symbol: "banknote.fill",
+        summary: "Potvrda da je novac primljen: ko je dao, ko je primio, iznos i osnov.",
+        roles: [Role(key: "payee", title: "Primalac"), Role(key: "payer", title: "Davalac", signs: false)],
+        inputs: [Input(key: "amount", label: "Iznos", placeholder: "npr. 500", kind: .amount),
+                 Input(key: "basis", label: "Osnov", placeholder: "npr. kapara za vozilo, zakupnina za decembar", kind: .text)],
+        copies: 2,
+        body: { d in
+            [.title("PRIZNANICA"),
+             .para("Ja, \(d.person("payee")), potvrđujem da sam dana \(ContractText.date(d.date)) godine u mestu \(d.place.isEmpty ? "__________" : d.place) primio, odnosno primila od \(d.person("payer")) novčani iznos od \(d.amount("amount")), po osnovu: \(d.text("basis").trimmingCharacters(in: CharacterSet(charactersIn: ". "))).")]
+        })
+
+    static let deposit = ContractTemplate(
+        id: "deposit", title: "Kapara", symbol: "hand.raised",
+        summary: "Dogovor pre kupoprodaje: kapara, cena i rok za glavni ugovor.",
+        roles: [Role(key: "seller", title: "Prodavac"), Role(key: "buyer", title: "Kupac")],
+        inputs: [Input(key: "item", label: "Predmet kupoprodaje", placeholder: "npr. putnički automobil Škoda Octavia, reg. oznaka BG 123-AB", kind: .longText),
+                 Input(key: "price", label: "Kupoprodajna cena", placeholder: "npr. 8000", kind: .amount),
+                 Input(key: "deposit", label: "Kapara", placeholder: "npr. 500", kind: .amount),
+                 Input(key: "deadline", label: "Rok za glavni ugovor", kind: .date)],
+        copies: 2,
+        body: { d in
+            d.articleCount = 0
+            var b: [Block] = [.title("UGOVOR O KAPARI")]
+            b += d.intro(["seller": "Prodavac", "buyer": "Kupac"])
+            b += d.article("Ugovorne strane su saglasne da najkasnije do \(d.date("deadline")) godine zaključe ugovor o kupoprodaji: \(d.text("item").trimmingCharacters(in: CharacterSet(charactersIn: ". "))), po ceni od \(d.amount("price")).")
+            b += d.article("Kupac predaje Prodavcu kaparu u iznosu od \(d.amount("deposit")). Prodavac potpisom ovog ugovora potvrđuje da je kaparu primio. Kapara se uračunava u kupoprodajnu cenu.")
+            b += d.article("Ako Kupac odustane od zaključenja ugovora o kupoprodaji, kapara pripada Prodavcu. Ako Prodavac odustane, dužan je da Kupcu vrati dvostruki iznos kapare.")
+            return b + closing(d, copies: 2)
+        })
+
+    static let gift = ContractTemplate(
+        id: "gift", title: "Poklon", symbol: "gift",
+        summary: "Poklon novca ili stvari između dve osobe.",
+        roles: [Role(key: "donor", title: "Poklonodavac"), Role(key: "donee", title: "Poklonoprimac")],
+        inputs: [Input(key: "item", label: "Predmet poklona", placeholder: "npr. novčani iznos, nameštaj, putnički automobil ...", kind: .longText),
+                 Input(key: "value", label: "Vrednost", placeholder: "npr. 1000", kind: .amount, optional: true)],
+        copies: 2,
+        note: "Poklon nepokretnosti mora se zaključiti kod javnog beležnika. Poklonoprimac podnosi poresku prijavu za porez na poklon u roku od 10 dana, osim kada je oslobođen (na primer supružnik, deca i roditelji).",
+        body: { d in
+            d.articleCount = 0
+            var b: [Block] = [.title("UGOVOR O POKLONU")]
+            b += d.intro(["donor": "Poklonodavac", "donee": "Poklonoprimac"])
+            let value = d.text("value").isEmpty ? "" : " Ugovorne strane procenjuju vrednost poklona na \(d.amount("value"))."
+            b += d.article("Poklonodavac poklanja, a Poklonoprimac prima na poklon: \(d.text("item").trimmingCharacters(in: CharacterSet(charactersIn: ". "))).\(value)")
+            b += d.article("Poklonodavac predaje predmet poklona Poklonoprimcu danom potpisivanja ovog ugovora. Poklonoprimac izjavljuje da poklon prihvata.")
+            b += d.article("Porez na poklon, ako postoji obaveza njegovog plaćanja, snosi Poklonoprimac.")
+            return b + closing(d, copies: 2)
+        })
+
+    static let vehicleAuthorization = ContractTemplate(
+        id: "drive", title: "Ovlašćenje za vozilo", symbol: "car.circle",
+        summary: "Vlasnik ovlašćuje drugu osobu da upravlja vozilom, i u inostranstvu.",
+        roles: [Role(key: "owner", title: "Vlasnik"), Role(key: "driver", title: "Korisnik", signs: false),
+                Role(key: "vehicle", title: "Vozilo", kind: .vehicle, signs: false)],
+        inputs: [Input(key: "until", label: "Važi do", kind: .date)],
+        copies: 1,
+        note: "Za prelazak granice potpis vlasnika se overava kod javnog beležnika.",
+        body: { d in
+            [.title("OVLAŠĆENJE ZA UPRAVLJANJE VOZILOM"),
+             .para("Ja, \(d.person("owner")) (u daljem tekstu: vlasnik vozila),"),
+             .center("ovlašćujem"),
+             .para("\(d.person("driver")) (u daljem tekstu: korisnik),"),
+             .para("da upravlja motornim vozilom sa sledećim podacima: \(d.vehicleText), u Republici Srbiji i u inostranstvu, od \(ContractText.date(d.date)) do \(d.date("until")) godine."),
+             .para("Korisnik je ovlašćen da vozilo koristi u skladu sa propisima, da sa vozilom prelazi državnu granicu i da pred nadležnim organima zastupa vlasnika u vezi sa korišćenjem vozila. Korisnik nije ovlašćen da vozilo proda, optereti ili ustupi trećem licu."),
+            ]
+        })
+
+    static let flatHandover = ContractTemplate(
+        id: "handover", title: "Primopredaja stana", symbol: "key",
+        summary: "Zapisnik uz zakup: ključevi, stanje brojila i stanje stana.",
+        roles: [Role(key: "landlord", title: "Zakupodavac"), Role(key: "tenant", title: "Zakupac")],
+        inputs: [Input(key: "address", label: "Adresa stana", placeholder: "npr. Beograd, Krunska 12, stan 7", kind: .text),
+                 Input(key: "keys", label: "Broj ključeva", placeholder: "npr. 3", kind: .text),
+                 Input(key: "power", label: "Brojilo struje", placeholder: "npr. VT 12345, NT 6789", kind: .text),
+                 Input(key: "water", label: "Brojilo vode", placeholder: "npr. 345 m³", kind: .text, optional: true),
+                 Input(key: "heat", label: "Gas ili grejanje", placeholder: "npr. 1234 m³ ili daljinsko", kind: .text, optional: true),
+                 Input(key: "state", label: "Stanje stana i opreme", placeholder: "npr. veš mašina ispravna, ogrebotina na vratima spavaće sobe", kind: .longText, optional: true)],
+        copies: 2,
+        body: { d in
+            let meters = [("električna energija", d.text("power")), ("voda", d.text("water")), ("gas ili grejanje", d.text("heat"))]
+                .filter { !$0.1.isEmpty }.map { "\($0.0): \($0.1)" }.joined(separator: "; ")
+            var b: [Block] = [.title("ZAPISNIK O PRIMOPREDAJI STANA")]
+            b += d.intro(["landlord": "Zakupodavac", "tenant": "Zakupac"], verb: "sačinjen")
+            b += [.para("Zakupodavac predaje, a Zakupac preuzima stan na adresi \(d.text("address")) (u daljem tekstu: stan)."),
+                  .para("Zakupac je preuzeo ključeve stana, ukupno: \(d.text("keys"))."),
+                  .para("Stanje brojila na dan primopredaje: \(meters.isEmpty ? "____________________" : meters)."),
+                  .para(d.text("state").isEmpty ? "Stan i oprema su predati u ispravnom stanju, bez vidljivih oštećenja."
+                        : "Stanje stana i opreme: \(d.text("state").trimmingCharacters(in: CharacterSet(charactersIn: ". ")))."),
+                  .para("Zapisnik je sačinjen u 2 (dva) istovetna primerka, od kojih svaka strana zadržava po jedan.")]
+            return b
+        })
+
     static let powerOfAttorney = ContractTemplate(
         id: "poa", title: "Punomoćje", symbol: "person.badge.key",
         summary: "Vlastodavac ovlašćuje punomoćnika da ga zastupa u određenom poslu.",
@@ -166,7 +260,18 @@ final class ContractDraft: ObservableObject {
 
     var template: ContractTemplate? { ContractTemplate.all.first { $0.id == templateID } }
 
+    /// Templates by last use on this Mac, most recent first; never used ones keep their order.
+    static var ordered: [ContractTemplate] {
+        let used = UserDefaults.standard.dictionary(forKey: "contractLastUsed") as? [String: Double] ?? [:]
+        return ContractTemplate.all.enumerated()
+            .sorted { (used[$0.element.id] ?? 0, -$0.offset) > (used[$1.element.id] ?? 0, -$1.offset) }
+            .map(\.element)
+    }
+
     func start(_ t: ContractTemplate) {
+        var used = UserDefaults.standard.dictionary(forKey: "contractLastUsed") as? [String: Double] ?? [:]
+        used[t.id] = Date().timeIntervalSince1970
+        UserDefaults.standard.set(used, forKey: "contractLastUsed")
         templateID = t.id; parties = [:]; values = [:]; notice = nil; place = Self.savedPlace; date = Date()
         // End dates start one year ahead (loan: three months), so they are never left equal to the start
         let cal = Calendar.current
@@ -236,9 +341,9 @@ final class ContractDraft: ObservableObject {
         return pairs.filter { !$0.1.isEmpty }.map { "\($0.0): \($0.1)" }.joined(separator: "; ")
     }
 
-    func intro(_ roles: [String: String]) -> [ContractTemplate.Block] {
+    func intro(_ roles: [String: String], verb: String = "zaključen") -> [ContractTemplate.Block] {
         guard let t = template else { return [] }
-        var b: [ContractTemplate.Block] = [.intro("zaključen dana \(ContractText.date(date)) godine u mestu \(place.isEmpty ? "__________" : place), između:")]
+        var b: [ContractTemplate.Block] = [.intro("\(verb) dana \(ContractText.date(date)) godine u mestu \(place.isEmpty ? "__________" : place), između:")]
         let persons = t.roles.filter { $0.kind == .person }
         for (i, r) in persons.enumerated() {
             b.append(.para("\(i + 1). \(person(r.key)) (u daljem tekstu: \(roles[r.key] ?? r.title))\(i < persons.count - 1 ? "," : ".")"))
@@ -261,11 +366,12 @@ final class ContractDraft: ObservableObject {
 
     /// Owner on the registration card differs from the seller: worth a look before signing.
     var ownerMismatch: String? {
-        guard template?.id == "vehicle", let v = parties["vehicle"], let s = parties["seller"] else { return nil }
+        guard let id = template?.id, ["vehicle", "drive"].contains(id), let v = parties["vehicle"],
+              let s = parties["seller"] ?? parties["owner"] else { return nil }
         let owner = v.value("JMBG / matični broj vlasnika")
         guard !owner.isEmpty, owner != s.personalNumber else { return nil }
         let name = [v.value("Ime"), v.value("Prezime ili naziv")].filter { !$0.isEmpty }.joined(separator: " ")
-        return "U saobraćajnoj je kao vlasnik upisan \(name.isEmpty ? "neko drugi" : name), a prodavac je \(s.fullName). Proverite ko je vlasnik pre potpisivanja."
+        return "U saobraćajnoj je kao vlasnik upisan \(name.isEmpty ? "neko drugi" : name), a \(id == "drive" ? "ovlašćenje daje" : "prodavac je") \(s.fullName). Proverite ko je vlasnik pre potpisivanja."
     }
 
     var missingInputs: [String] {
@@ -409,7 +515,7 @@ struct ContractView: View {
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12)], spacing: 12) {
-                ForEach(ContractTemplate.all) { tpl in
+                ForEach(ContractDraft.ordered) { tpl in
                     Button {
                         withAnimation(anim) {
                             draft.start(tpl)

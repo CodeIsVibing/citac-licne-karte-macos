@@ -76,6 +76,20 @@ Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikaci
 
 ## Sledeće funkcije
 
+### Može da se napravi, ali ne može da se testira bez korisnika (TODO, 02.12.2026)
+
+- **ePorezi bez SmartBox-a:** aplikacija glumi SmartBox (lokalni websocket server koji ePorezi koristi) za prijavu i potpis poreskih prijava (XML-DSig sertifikatom za potpis, sa nonRepudiation). Uzor: Baš Čelik (režim Smartbox, issue #46) i SerbianEIDSigner. Test traži pravu prijavu na ePorezi sa PIN-om, samo kad je brojač 3.
+- **APR bez NexU-a i Jave:** isti princip (lokalni servis koji glumi NexU). Prvo snimiti razmenu prave NexU aplikacije sa APR-om; test traži pravi APR postupak.
+- **CROSO:** potpis dokumenata traži posebnu aplikaciju; isti pristup kao APR.
+- **PKS kartice:** čitanje sertifikata (ATR „SCE 8.0-C1V0“ je isti kao kod jedne vrste zdravstvene knjižice, pa se razlikuju po aplikacijama na kartici). Treba PKS kartica za test.
+- **Kvalifikovani vremenski žig (Pošta):** sada se koristi besplatan DigiCert/FreeTSA žig (nije kvalifikovan u Srbiji). Kvalifikovani žig Pošte se plaća; opcija za Poslovni paket.
+
+### Preskočeno (ne može da se uradi)
+
+- **Oružni list i dozvola za nošenje oružja:** sadržaj kartice nije javno poznat i nemamo karticu.
+- **Izabrani lekar:** nije zapisan na zdravstvenoj knjižici; vidi se samo uz prijavu na državni zdravstveni portal.
+- **Overa knjižice preko RFZO-a:** RFZO nema javni API; postojeća rešenja koriste nedokumentovani ključ sa njihove stranice.
+
 - **Saobraćajna dozvola:** urađeno u v2.3.0 (BER format iz Baš Čelika). Proveriti na pravoj saobraćajnoj sa `--probe` čim bude dostupna.
 - **Overa zdravstvene knjižice sa RFZO-a.** Datum overe se ne upisuje na karticu. Baš Čelik ga preuzima sa `rfzo.rs/api_overa.php` uz ključ sa njihove stranice. Za sada aplikacija nudi link ka proveri na rfzo.rs.
 - **Potpis više dokumenata, Word/ODT/RTF/TXT/HTML u PDF pa potpis, vidljiv pečat potpisa:** urađeno u v2.15.0.

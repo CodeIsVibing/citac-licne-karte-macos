@@ -83,17 +83,21 @@ enum CMSBuilder {
         return [0x00, 0x01] + [UInt8](repeating: 0xFF, count: keyBytes - digestInfo.count - 3) + [0x00] + digestInfo
     }
 
-    static func signedData(attrs: [[UInt8]], signature: [UInt8], signerCert: [UInt8], chain: [[UInt8]]) -> [UInt8]? {
+    static func signedData(attrs: [[UInt8]], signature: [UInt8], signerCert: [UInt8], chain: [[UInt8]],
+                           unsigned: [[UInt8]] = []) -> [UInt8]? {
         guard let (issuer, serial) = DER.issuerAndSerial(signerCert) else { return nil }
         // signedAttrs is [0] IMPLICIT: same bytes as the SET, with tag A0
         var implicitAttrs = DER.set(attrs); implicitAttrs[0] = 0xA0
+        // unsignedAttrs (the signature timestamp) is [1] IMPLICIT
+        var implicitUnsigned = DER.set(unsigned); implicitUnsigned[0] = 0xA1
         let signerInfo = DER.seq(
             DER.int(1),
             DER.seq(issuer, serial),
             sha256,
             implicitAttrs,
             DER.seq(DER.oid("1.2.840.113549.1.1.1"), DER.null),
-            DER.tlv(0x04, signature)
+            DER.tlv(0x04, signature),
+            unsigned.isEmpty ? [] : implicitUnsigned
         )
         let certs = DER.tlv(0xA0, ([signerCert] + chain).flatMap { $0 })
         let sd = DER.seq(DER.int(1), DER.set([sha256]), DER.seq(idData), certs, DER.set([signerInfo]))
@@ -109,13 +113,64 @@ enum CMSBuilder {
     }
 }
 
+/// RFC 3161 timestamp of the signature value (PAdES-T): proof of when the document was signed,
+/// independent of the signer's clock. Only a SHA-256 hash leaves the Mac.
+enum Timestamp {
+    static let authorities = ["http://timestamp.digicert.com", "https://freetsa.org/tsr"]
+
+    static func token(for signature: [UInt8]) async throws -> [UInt8] {
+        var nonce = (0..<8).map { _ in UInt8.random(in: 0...255) }
+        nonce[0] = nonce[0] & 0x7F | 0x01   // positive, no leading zero
+        let request = DER.seq(
+            DER.int(1),
+            DER.seq(DER.seq(DER.oid("2.16.840.1.101.3.4.2.1"), DER.null), DER.octets([UInt8](SHA256.hash(data: signature)))),
+            DER.tlv(0x02, nonce),
+            DER.tlv(0x01, [0xFF])   // certReq: include the TSA certificate
+        )
+        var lastError: Error = PDFError.unsupported("vremenski žig")
+        for url in authorities {
+            do {
+                var req = URLRequest(url: URL(string: url)!, timeoutInterval: 12)
+                req.httpMethod = "POST"
+                req.setValue("application/timestamp-query", forHTTPHeaderField: "Content-Type")
+                req.httpBody = Data(request)
+                let (data, resp) = try await URLSession.shared.data(for: req)
+                guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw PDFError.unsupported("vremenski žig") }
+                return try parse([UInt8](data))
+            } catch { lastError = error }
+        }
+        throw lastError
+    }
+
+    /// TimeStampResp: SEQUENCE { status PKIStatusInfo, timeStampToken ContentInfo }; status 0 or 1 is granted.
+    static func parse(_ r: [UInt8]) throws -> [UInt8] {
+        guard let outer = DER.element(r, 0), outer.tag == 0x30,
+              let status = DER.element(r, outer.header), status.tag == 0x30,
+              let code = DER.element(r, outer.header + status.header), code.tag == 0x02,
+              let value = r[safe: outer.header + status.header + code.header], value <= 1 else {
+            throw PDFError.unsupported("vremenski žig nije odobren")
+        }
+        let at = outer.header + status.total
+        guard let token = DER.element(r, at), token.tag == 0x30, at + token.total <= r.count else {
+            throw PDFError.unsupported("vremenski žig")
+        }
+        return Array(r[at..<at + token.total])
+    }
+}
+
+extension Array {
+    subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
+}
+
 /// Signs a PDF: placeholder, hash of the byte range, signature from `rawSign` (raw RSA on a
 /// PKCS#1 block, done by the ID card), CMS into the placeholder, then a check of the result.
 enum PDFSigner {
-    struct Signed { let pdf: Data; let check: PDFSignature? }
+    struct Signed { let pdf: Data; let check: PDFSignature?; var timestamped = false }
 
+    /// `timestamp`: ask a timestamp authority for proof of the signing time; without internet the
+    /// document is signed anyway, only without the timestamp (`timestamped` is false).
     static func sign(_ original: Data, certificate der: Data, name: String, reason: String?, location: String?,
-                     stamp: [String]? = nil, extraAnchors: [SecCertificate] = [],
+                     stamp: [String]? = nil, timestamp: Bool = false, extraAnchors: [SecCertificate] = [],
                      rawSign: ([UInt8]) async throws -> [UInt8]) async throws -> Signed {
         guard let cert = SecCertificateCreateWithData(nil, der as CFData), let key = SecCertificateCopyKey(cert),
               let attrs = SecKeyCopyAttributes(key) as? [String: Any],
@@ -133,13 +188,17 @@ enum PDFSigner {
         guard SecKeyVerifySignature(key, .rsaSignatureMessagePKCS1v15SHA256, Data(tbs) as CFData, Data(signature) as CFData, nil) else {
             throw PDFError.unsupported("potpis sa kartice ne odgovara sertifikatu")
         }
+        var unsigned: [[UInt8]] = []
+        if timestamp, let token = try? await Timestamp.token(for: signature) {
+            unsigned = [DER.seq(DER.oid("1.2.840.113549.1.9.16.2.14"), DER.set([token]))]
+        }
         guard let cms = CMSBuilder.signedData(attrs: signedAttrs, signature: signature, signerCert: [UInt8](der),
-                                              chain: CMSBuilder.chain(for: cert)) else { throw PDFError.malformed("CMS") }
+                                              chain: CMSBuilder.chain(for: cert), unsigned: unsigned) else { throw PDFError.malformed("CMS") }
         let pdf = try placeholder.filled(with: Data(cms))
         let check = PDFSignatureCheck.check(pdf, extraAnchors: extraAnchors).last
         guard check?.integrity == .intact, check?.coverage == .wholeDocument else {
             throw PDFError.unsupported("provera potpisanog fajla nije prošla")
         }
-        return Signed(pdf: pdf, check: check)
+        return Signed(pdf: pdf, check: check, timestamped: !unsigned.isEmpty)
     }
 }

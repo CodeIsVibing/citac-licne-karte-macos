@@ -449,7 +449,7 @@ enum SignatureStamp {
 /// Appends an invisible signature field with a /Contents placeholder, then lets the caller
 /// fill the CMS after hashing the /ByteRange. Earlier signatures stay valid.
 struct PDFSignaturePlaceholder {
-    static let contentsBytes = 16384   // room for the CMS (certificate chain + signature)
+    static let contentsBytes = 32768   // room for the CMS (certificate chain, signature and timestamp token)
 
     let output: Data
     let byteRange: [Int]   // [0, b, c, d]

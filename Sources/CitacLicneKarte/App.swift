@@ -205,6 +205,19 @@ enum SelfTest {
         draft.values["amount"] = "12000"
         let big = (try? draft.pdf()).flatMap { PDFDocument(data: $0)?.string } ?? ""
         ok(draft.loanNeedsNotary && big.contains("tekući račun"), "loan of 10.000 EUR or more goes through a bank account")
+        // Every template renders with two people, and the last used one comes first
+        let second = CardDocument(kind: .id, givenName: "Марија", surname: "Марић", personalNumber: "0202992715001",
+                                  photo: nil, expiry: "01.01.2031.", groups: a.groups)
+        let savedOrder = UserDefaults.standard.dictionary(forKey: "contractLastUsed")
+        for tpl in ContractTemplate.all {
+            draft.start(tpl); draft.take(a); draft.take(second)
+            for i in tpl.inputs where i.kind != .date { draft.values[i.key] = i.kind == .amount ? "1500" : "Probni tekst" }
+            let txt = (try? draft.pdf()).flatMap { PDFDocument(data: $0)?.string } ?? ""
+            ok(txt.contains("Marija") && txt.contains("Petar") && !txt.contains("\\("), "template \(tpl.id)")
+        }
+        draft.start(ContractTemplate.gift)
+        ok(ContractDraft.ordered.first?.id == "gift" && ContractDraft.ordered.count == ContractTemplate.all.count, "last used template first")
+        UserDefaults.standard.set(savedOrder, forKey: "contractLastUsed")
         draft.start(ContractTemplate.vehicleSale)
         ok(draft.missingRole(ContractTemplate.vehicleSale)?.key == "seller", "vehicle contract first step")
         if !bad.isEmpty { bad.forEach { print("FAIL:", $0) }; print("SELF-TEST FAILED (\(bad.count))"); exit(1) }
@@ -493,7 +506,9 @@ enum SignCLI {
                       let anchor = fm.contents(atPath: a[4]).flatMap({ SecCertificateCreateWithData(nil, $0 as CFData) }) else { print("cannot read inputs"); exit(1) }
                 let stamp = CommandLine.arguments.contains("--visible") ? SignatureStamp.lines(name: "Petar Petrović", qualified: true) : nil
                 let r = try await PDFSigner.sign(pdf, certificate: cert, name: "Petar Petrović", reason: "Test potpisa", location: "Beograd",
-                                                 stamp: stamp, extraAnchors: [anchor], rawSign: softwareSigner(key))
+                                                 stamp: stamp, timestamp: CommandLine.arguments.contains("--timestamp"),
+                                                 extraAnchors: [anchor], rawSign: softwareSigner(key))
+                if CommandLine.arguments.contains("--timestamp") { print("timestamped:", r.timestamped, "| time source:", r.check?.timeSource.map { "\($0)" } ?? "-") }
                 try r.pdf.write(to: URL(fileURLWithPath: a[1]))
                 print("signed:", a[1], "| integrity:", r.check.map { "\($0.integrity)" } ?? "-", "| trust:", r.check.map { "\($0.trust)" } ?? "-")
                 exit(0)

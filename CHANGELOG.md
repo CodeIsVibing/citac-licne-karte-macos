@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.19.0 (2026-12-02)
+
+- **Vremenski žig na potpisu** (podrazumevano uključeno): nezavisna služba (DigiCert, rezervno FreeTSA) potvrđuje tačno vreme potpisa, pa potpis ostaje proverljiv i posle isteka sertifikata. Šalje se samo otisak potpisa, ne i dokument. Bez interneta dokument se potpisuje bez žiga, uz napomenu.
+- **Pet novih šablona ugovora:** priznanica, kapara (sa pravilima ZOO o kapari), poklon (uz napomenu o porezu na poklon), ovlašćenje za upravljanje vozilom (i u inostranstvu, sa saobraćajnom) i zapisnik o primopredaji stana (ključevi, brojila, stanje stana). Ukupno 10 šablona.
+- **Ugovori:** poslednje korišćeni šablon je uvek prvi, pa vremenom na vrhu ostaju oni koje taj Mac najviše koristi.
+
 ## v2.18.3 (2026-12-02)
 
 - Pretraga u bočnoj traci se pojavljuje tek kada lista očitanih postane duža od prostora i dobije skrol.
