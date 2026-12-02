@@ -352,9 +352,9 @@ struct CardReader {
 
     /// Raw RSA with a card key: VERIFY, MSE SET, PSO COMPUTE DIGITAL SIGNATURE (same APDUs as the driver).
     /// Never sends the PIN when one try or none is left: the last try stays with the user.
-    func signRaw(_ block: [UInt8], keyFile: [UInt8], pin: String) async throws -> [UInt8] {
+    /// VERIFY with the PIN in the PKCS#15 applet. Never sent when one try or none is left.
+    func verifyPIN(_ pin: String) async throws {
         guard Self.validPIN(pin) else { throw CardError.pinInvalid }
-        guard keyFile.count == 2, (128...256).contains(block.count) else { throw CardError.notSupported }
         try await selectCrypto()
         switch Self.triesLeft(try await io.transmit(APDU.build(0x00, 0x20, 0x00, 0x80))) {
         case 0?: throw CardError.pinBlocked
@@ -366,6 +366,11 @@ struct CardReader {
             let n = Self.triesLeft(v) ?? -1
             throw n == 0 ? CardError.pinBlocked : CardError.pinWrong(triesLeft: max(n, 0))
         }
+    }
+
+    func signRaw(_ block: [UInt8], keyFile: [UInt8], pin: String) async throws -> [UInt8] {
+        guard keyFile.count == 2, (128...256).contains(block.count) else { throw CardError.notSupported }
+        try await verifyPIN(pin)
         let mse = try await io.transmit(APDU.build(0x00, 0x22, 0x41, 0xB6, data: [0x80, 0x01, 0x00, 0x84, 0x02] + keyFile))
         guard APDU.ok(mse) else { throw CardError.io("izbor ključa") }
         let pso = try await io.transmit(APDU.build(0x00, 0x2A, 0x9E, block[0], data: Array(block[1...]), le: 256))

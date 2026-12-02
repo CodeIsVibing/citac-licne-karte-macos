@@ -1,4 +1,5 @@
 import SwiftUI
+import CryptoKit
 import CryptoTokenKit
 import PDFKit
 
@@ -11,12 +12,28 @@ struct CitacApp: App {
     @AppStorage(Script.key) private var cyrillic = false
     @AppStorage(Output.autoPrintKey) private var autoPrint = false
     @AppStorage(Support.autoReportKey) private var autoReport = true
+    @AppStorage(SmartBox.enabledKey) private var smartBox = true
 
     init() {
         if CommandLine.arguments.contains("--self-test") { SelfTest.run() }
         if CommandLine.arguments.contains("--probe") { Probe.run() }
         if let i = CommandLine.arguments.firstIndex(of: "--sign-pdf-with-key"), i + 5 < CommandLine.arguments.count { SignCLI.run(Array(CommandLine.arguments[(i + 1)...])) }
         if let i = CommandLine.arguments.firstIndex(of: "--verify-pdf"), i + 1 < CommandLine.arguments.count { VerifyCLI.run(Array(CommandLine.arguments[(i + 1)...])) }
+        // --xmlsign-test in.xml out.xml key-pkcs1.der cert.der: ePorezi XML signature with a software key
+        if let i = CommandLine.arguments.firstIndex(of: "--xmlsign-test"), i + 4 < CommandLine.arguments.count {
+            let a = Array(CommandLine.arguments[(i + 1)...])
+            let sem = DispatchSemaphore(value: 0)
+            Task.detached {
+                do {
+                    let fm = FileManager.default
+                    guard let xml = fm.contents(atPath: a[0]), let key = fm.contents(atPath: a[2]), let cert = fm.contents(atPath: a[3]) else { print("cannot read inputs"); exit(1) }
+                    let out = try await XMLDSig.sign(xml, certificate: cert, rawSign: SignCLI.softwareSigner(key))
+                    try out.write(to: URL(fileURLWithPath: a[1]))
+                    print("signed:", a[1]); exit(0)
+                } catch { print("ERROR:", error.localizedDescription); exit(1) }
+            }
+            sem.wait()
+        }
         // --diagnostics: prints the reader part of a report (what "Pošalji izveštaj" attaches besides card answers)
         if CommandLine.arguments.contains("--diagnostics") {
             print(Support.macModel); print(CardMonitor.systemReaders()); print(CardMonitor.usbReaders()); exit(0)
@@ -67,6 +84,8 @@ struct CitacApp: App {
                 Toggle(t("Ćirilica"), isOn: $cyrillic)
                 Toggle(t("Štampaj odmah po čitanju kartice"), isOn: $autoPrint)
                 Toggle(t("Automatski šalji izveštaj o nepoznatom čitaču ili kartici"), isOn: $autoReport)
+                Toggle(t("ePorezi bez programa SmartBox"), isOn: $smartBox)
+                    .onChange(of: smartBox) { _, on in if on { SmartBox.shared.start(monitor: monitor) } else { SmartBox.shared.stop() } }
                 Toggle(t("Otvori aplikaciju kada se ubaci kartica"), isOn: $openOnCardInsert)
                     .onChange(of: openOnCardInsert) { _, _ in CardWatcherAgent.apply() }
                 Toggle(t("Čuvaj listu očitanih do kraja dana"), isOn: $keepHistory)
@@ -401,6 +420,14 @@ enum SelfTest {
                     var changed = first.pdf
                     changed.append(Data("\n99 0 obj\n<< /Title (x) >>\nendobj\n".utf8))
                     check(PDFSignatureCheck.check(changed, extraAnchors: [intCert]).first?.allGood == false, "certified document changed")
+                    // ePorezi XML signature: enveloped, digest of the unchanged document, rest of the file untouched
+                    let form = Data("<?xml version=\"1.0\"?>\n<P xmlns=\"urn:p\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><A>Ћ &amp; Ž</A><B/></P>".utf8)
+                    let signedXML = try await XMLDSig.sign(form, certificate: userDER) { try await reader.signRaw($0, keyFile: [0x60, 0x05], pin: "1234") }
+                    let sx = String(decoding: signedXML, as: UTF8.self)
+                    let orig = try XMLDocument(data: form, options: [.nodePreserveWhitespace]).canonicalXMLStringPreservingComments(false)
+                    let dig = Data(SHA256.hash(data: Data(orig.utf8))).base64EncodedString()
+                    check(sx.contains("<DigestValue>\(dig)</DigestValue>") && sx.hasPrefix(String(decoding: form.dropLast(4), as: UTF8.self))
+                          && sx.hasSuffix("</Signature></P>") && sx.contains("SERIALNUMBER=PNORS"), "ePorezi XML signature")
                     // Visible stamp on the last page keeps the signature whole
                     let vis = try await PDFSigner.sign(fm.contents(atPath: "Tests/pdf/plain.pdf") ?? Data(), certificate: userDER, name: "Петар Петровић",
                                                        reason: nil, location: nil, stamp: ["Elektronski potpisao", "Petar Petrović", "Datum", "Elektronski potpis"],

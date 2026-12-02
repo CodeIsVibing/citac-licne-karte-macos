@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.20.0 (2026-12-02)
+
+- **ePorezi bez programa SmartBox:** dok je aplikacija otvorena, ePorezi koristi ličnu kartu preko nje, za prijavu i potpis poreskih prijava. Nije potreban SmartBox, Java ni dodatni modul. PIN se unosi na stranici ePorezi; aplikacija nikad ne koristi poslednji pokušaj. Odeljak „ePorezi“ na ekranu prijave pokazuje stanje; uključuje se i isključuje u meniju File.
+- **Ispravka: kartica blokirana posle ubacivanja.** Sistemski drajver kartice je ponekad čekao karticu bez ograničenja i dugo je držao zauzetom, pa ni aplikacija ni drugi programi nisu mogli da je čitaju. Sada čeka najviše 8 sekundi, a zatim oslobađa karticu.
+
 ## v2.19.0 (2026-12-02)
 
 - **Vremenski žig na potpisu** (podrazumevano uključeno): nezavisna služba (DigiCert, rezervno FreeTSA) potvrđuje tačno vreme potpisa, pa potpis ostaje proverljiv i posle isteka sertifikata. Šalje se samo otisak potpisa, ne i dokument. Bez interneta dokument se potpisuje bez žiga, uz napomenu.

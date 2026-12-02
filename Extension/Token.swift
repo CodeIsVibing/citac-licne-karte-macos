@@ -34,6 +34,29 @@ enum CardEdge {
         return out
     }
 
+    /// Exclusive card session with a time limit. Right after insertion the reading app and the
+    /// system may hold the card; waiting without a limit kept the card blocked for minutes
+    /// (nothing else could read it). If the session is granted after the limit, it is closed at once.
+    static func inSession<T>(_ card: TKSmartCard, timeout: TimeInterval, _ body: () throws -> T) throws -> T {
+        let sem = DispatchSemaphore(value: 0), lock = NSLock()
+        var began = false, abandoned = false, failure: Error?
+        card.beginSession { ok, err in
+            lock.lock(); defer { lock.unlock() }
+            if abandoned { if ok { card.endSession() }; return }
+            began = ok; failure = err; sem.signal()
+        }
+        if sem.wait(timeout: .now() + timeout) == .timedOut {
+            lock.lock(); abandoned = !began; let b = began; lock.unlock()
+            if !b {
+                log.error("card session not granted within \(timeout, privacy: .public) s")
+                throw TKError(.communicationError)
+            }
+        }
+        guard began else { throw failure ?? TKError(.communicationError) }
+        defer { card.endSession() }
+        return try body()
+    }
+
     struct Identity {
         let certificate: SecCertificate
         let certFile: [UInt8]
@@ -118,7 +141,11 @@ final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriverDelegate 
 
 final class Token: TKSmartCardToken, TKTokenDelegate {
     init(smartCard: TKSmartCard, aid: Data?, driver: TKSmartCardTokenDriver) throws {
-        let ids = try smartCard.withSession { try CardEdge.identities(smartCard) }
+        log.notice("createToken: waiting for the card session")
+        let ids = try CardEdge.inSession(smartCard, timeout: 8) {
+            log.notice("createToken: session begun, reading certificates")
+            return try CardEdge.identities(smartCard)
+        }
         guard !ids.isEmpty else {
             log.error("no identities on card")
             throw TKError(.objectNotFound)

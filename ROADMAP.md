@@ -78,7 +78,7 @@ Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikaci
 
 ### Može da se napravi, ali ne može da se testira bez korisnika (TODO, 02.12.2026)
 
-- **ePorezi bez SmartBox-a:** aplikacija glumi SmartBox (lokalni websocket server koji ePorezi koristi) za prijavu i potpis poreskih prijava (XML-DSig sertifikatom za potpis, sa nonRepudiation). Uzor: Baš Čelik (režim Smartbox, issue #46) i SerbianEIDSigner. Test traži pravu prijavu na ePorezi sa PIN-om, samo kad je brojač 3.
+- **ePorezi bez SmartBox-a: urađeno u v2.20.0, čeka test korisnika.** Lokalni WebSocket server (127.0.0.1:17165/20806/65097, samo poreklo eporezi.purs.gov.rs i test.purs.gov.rs), XML-DSig potpis (C14N, RSA-SHA256, enveloped) kvalifikovanim sertifikatom. Provereno: protokol bez PIN-a, potpis XML-a test ključem nezavisno potvrđen (signxml), izmena dokumenta se otkriva. Prava prijava na ePorezi sa PIN-om: samo kad je brojač 3. Safari možda blokira ws:// sa https stranice; tada Chrome ili Brave.
 - **APR bez NexU-a i Jave:** isti princip (lokalni servis koji glumi NexU). Prvo snimiti razmenu prave NexU aplikacije sa APR-om; test traži pravi APR postupak.
 - **CROSO:** potpis dokumenata traži posebnu aplikaciju; isti pristup kao APR.
 - **PKS kartice:** čitanje sertifikata (ATR „SCE 8.0-C1V0“ je isti kao kod jedne vrste zdravstvene knjižice, pa se razlikuju po aplikacijama na kartici). Treba PKS kartica za test.

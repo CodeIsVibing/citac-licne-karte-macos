@@ -115,6 +115,7 @@ struct RootView: View {
             .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
         }
         .task {
+            if !CommandLine.arguments.contains("--demo") { SmartBox.shared.start(monitor: monitor) }
             firefox = await FirefoxStatus.checkInBackground()
             if CommandLine.arguments.contains("--show-login") { monitor.route = .firefox }  // screenshots
             if CommandLine.arguments.contains("--show-signature") { monitor.route = .signature }
@@ -681,6 +682,7 @@ struct FirefoxView: View {
     @EnvironmentObject var monitor: CardMonitor
     @Binding var status: FirefoxStatus
     @State private var safariName = CertificateAutoSelect.safariCardName
+    private var ePorezi: some View { EPoreziSection() }
     @State private var switching = false
     @State private var working = false
     @State private var message: (String, Bool)?
@@ -751,6 +753,8 @@ struct FirefoxView: View {
                     }
                     Text(t("Portal se otvara u vašem podrazumevanom pregledaču.")).font(.caption).foregroundStyle(.tertiary)
                 }
+
+                ePorezi
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text(t("Kako se prijavljujete")).font(.headline)
@@ -857,6 +861,30 @@ struct FirefoxView: View {
 }
 
 /// Rounded group background used on the login screen.
+/// ePorezi status: the app stands in for the SmartBox program while it is open.
+private struct EPoreziSection: View {
+    @ObservedObject private var box = SmartBox.shared
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(t("ePorezi bez programa SmartBox")).font(.headline)
+                Spacer()
+                Label(t(box.port == nil ? "Isključeno" : "Uključeno"), systemImage: box.port == nil ? "pause.circle" : "checkmark.circle.fill")
+                    .font(.callout).foregroundStyle(box.port == nil ? Color.secondary : Color.green)
+            }
+            Text(t(box.port == nil
+                   ? "Uključuje se u meniju File. Tada ePorezi koristi ličnu kartu preko ove aplikacije, bez programa SmartBox i bez Jave."
+                   : "Dok je aplikacija otvorena, ePorezi koristi ličnu kartu preko nje: prijava i potpis poreskih prijava, bez programa SmartBox. PIN unosite na stranici ePorezi; aplikacija nikad ne koristi poslednji pokušaj."))
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if let e = box.lastEvent {
+                Label(t(e), systemImage: "info.circle").font(.callout).fixedSize(horizontal: false, vertical: true)
+            }
+            Button { NSWorkspace.shared.open(URL(string: "https://eporezi.purs.gov.rs")!) } label: { Label(t("Otvori ePorezi"), systemImage: "safari") }
+                .buttonStyle(SoftButtonStyle())
+        }
+    }
+}
+
 struct Panel<Content: View>: View {
     @ViewBuilder let content: Content
     var body: some View {
