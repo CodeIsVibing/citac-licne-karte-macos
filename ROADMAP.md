@@ -47,7 +47,7 @@ Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikaci
   | Poslovni | 5.990 din godišnje po Mac-u | + štampa odmah po čitanju kartice, prijava gosta (eTurista), potpis više dokumenata odjednom, lista očitanih i izvoz u Excel, račun na firmu (eFaktura) |
 
   Popust na količinu (Poslovni): 3 do 4 Mac-a 10%, 5 do 9 Mac-ova 20%, 10 i više 30%.
-- **Email sa ključevima posle kupovine:** šablon je gotov (`worker/src/license-email.js`): jedan email, ključevi grupisani po paketu, uz opis šta paket sadrži, uputstvo za aktivaciju i pregled porudžbine sa popustom. Probni primerak: zaštićena ruta `/licenca-pregled` (ključ u ~/Documents/kredencijali). Pre prodaje: slanje sa QoC domena (Cloudflare Email Sending), ne sa dynamiczenpath.com.
+- **Email sa ključevima posle kupovine:** šablon je gotov (`worker/src/license-email.js`): jedan email, ključevi grupisani po paketu, uz opis šta paket sadrži, uputstvo za aktivaciju i pregled porudžbine sa popustom. Umesto spiska funkcija, svaki paket ima dugme ka stranici o paketima. Naslov: „<ime> · Vaši licencni ključevi“. Probni primerak: zaštićena ruta `/licenca-pregled` (ključ u ~/Documents/kredencijali). Pre prodaje: slanje sa QoC domena (Cloudflare Email Sending), ne sa dynamiczenpath.com.
 - Za vreme testiranja sve ostaje javno (odluka 01.12.2026). Pre naplate: izvorni kod u novi privatni repozitorijum. Postojeći javni repozitorijum ostaje za gotove verzije i `install.sh`, jer instalirane aplikacije proveravaju ažuriranja baš tamo (GitHub API bez prijave ne vidi privatne repozitorijume).
 - Naplata: Raiffeisen banka, internet plaćanje karticama (korisnik ima poslovni račun, nabavlja ugovor i tehničku dokumentaciju). Za sada prodaja samo u Srbiji, u dinarima. Prodavac: Queen of Compass (paušalac), podaci QoC na stranici i računima. Stranica za kupovinu u početku na QoC domenu.
 - Sve automatski (Cloudflare Worker): cena sa popustom na količinu se računa pre plaćanja, posle uplate se šalje licencni ključ, fiskalni račun i po potrebi eFaktura. Godišnja pretplata preko ponavljajućeg plaćanja sačuvanom karticom (Raiffeisen to navodi među funkcijama; potvrditi u ugovoru sa bankom) ili, rezervno, podsetnik sa linkom za plaćanje pred istek.
@@ -60,6 +60,7 @@ Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikaci
 
 - **Fiskalni račun za svaku prodaju građanima**, elektronski, poslat mejlom. Sopstveni ESIR bi morao da prođe odobrenje Poreske uprave; jednostavnije je odobreni ESIR sa API-jem (na primer po računu, uz virtuelni PFR Poreske uprave). Razdvojiti fizička lica (fiskalni račun) i firme/preduzetnike (račun sa PIB-om kupca i eFaktura). Šemu potvrditi sa knjigovođom.
 - **eFaktura (SEF) automatski za firme** preko SEF API-ja (API ključ iz SEF naloga QoC).
+- **Stranica sa opisom paketa** (sekcije `#paket-licni` i `#paket-poslovni`): na nju vode dugmad „Šta sadrži paket …“ iz emaila sa ključevima. Adresa je u `worker/src/license-email.js` (`PACKAGES_URL`), sada privremeno queenofcompass.com/esalter/.
 - **Stranica za kupovinu** sa uslovima korišćenja, politikom privatnosti i pravilima o povraćaju novca (banka to traži pre odobrenja internet prodaje).
 - **Adresa za podršku kupcima:** verovatno `<ime-aplikacije>@<qoc domen>`, zavisi od konačnog imena.
 

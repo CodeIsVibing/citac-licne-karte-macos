@@ -2,6 +2,10 @@
 // each group with what the package includes. Used by the payment flow (not built yet)
 // and by the protected preview route, so the design can be checked in a real inbox.
 
+// Page with the package descriptions; each package has its own section (#paket-licni, #paket-poslovni).
+// TODO: the page does not exist yet (ROADMAP: stranica za kupovinu na QoC domenu).
+export const PACKAGES_URL = "https://queenofcompass.com/esalter/";
+
 export const PACKAGES = {
   licni: {
     name: "Lični",
@@ -40,7 +44,6 @@ const rsd = (n) => n.toLocaleString("sr-Latn-RS") + " din";
 export function licenseEmail(order) {
   const font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
   const mono = "'SF Mono',Menlo,Consolas,monospace";
-  const count = order.items.reduce((n, i) => n + i.keys.length, 0);
 
   const groups = order.items.map((item) => {
     const p = PACKAGES[item.pkg];
@@ -49,7 +52,6 @@ export function licenseEmail(order) {
               <td style="padding:10px 0;border-top:1px solid #eef0f3;color:#6b7280;font-size:13px;width:70px">Mac ${i + 1}</td>
               <td style="padding:10px 0;border-top:1px solid #eef0f3;font:600 17px/1.2 ${mono};letter-spacing:.06em;color:#111827">${esc(k)}</td>
             </tr>`).join("");
-    const includes = p.includes.map((t) => `<li style="margin:0 0 4px">${esc(t)}</li>`).join("");
     return `
       <tr><td style="padding:0 28px 22px">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5e7eb;border-radius:12px;overflow:hidden">
@@ -57,12 +59,12 @@ export function licenseEmail(order) {
             <span style="display:inline-block;background:${p.color};color:#fff;font-size:12px;font-weight:700;letter-spacing:.04em;padding:4px 10px;border-radius:999px">PAKET ${esc(p.name.toUpperCase())}</span>
             <span style="color:#6b7280;font-size:13px;margin-left:8px">${item.keys.length} ${item.keys.length === 1 ? "ključ" : "ključa"} · ${item.keys.length === 1 ? "jedan Mac" : item.keys.length + " Mac-a"}</span>
           </td></tr>
-          <tr><td style="padding:6px 18px 8px">
-            <ul style="margin:6px 0 0;padding-left:18px;color:#374151;font-size:14px;line-height:1.5">${includes}</ul>
-          </td></tr>
-          <tr><td style="padding:4px 18px 10px">
+          <tr><td style="padding:8px 18px 4px">
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${keys}
             </table>
+          </td></tr>
+          <tr><td style="padding:6px 18px 16px">
+            <a href="${PACKAGES_URL}#paket-${item.pkg}" style="display:inline-block;border:1px solid ${p.color};color:${p.color};text-decoration:none;font-size:13px;font-weight:600;padding:7px 14px;border-radius:8px">Šta sadrži paket ${esc(p.name)} →</a>
           </td></tr>
         </table>
       </td></tr>`;
@@ -119,12 +121,12 @@ export function licenseEmail(order) {
     "Kako da aktivirate: otvorite aplikaciju, u meniju izaberite Licenca i nalepite jedan ključ.", "",
     ...order.items.flatMap((item) => [
       `PAKET ${PACKAGES[item.pkg].name.toUpperCase()}`,
-      ...PACKAGES[item.pkg].includes.map((t) => `- ${t}`),
-      ...item.keys.map((k, i) => `Mac ${i + 1}: ${k}`), "",
+      ...item.keys.map((k, i) => `Mac ${i + 1}: ${k}`),
+      `Šta sadrži paket: ${PACKAGES_URL}#paket-${item.pkg}`, "",
     ]),
     `Porudžbina ${order.number}, ${order.date}. Ukupno plaćeno: ${rsd(order.total)}.`,
     order.invoice, "", order.seller,
   ].join("\n");
 
-  return { subject: `${order.app} · Vaši licencni ključevi (${count})`, html, plain };
+  return { subject: `${order.app} · Vaši licencni ključevi`, html, plain };
 }

@@ -211,7 +211,7 @@ struct ContactView: View {
                 }
                 Toggle(t("Priloži tehničke podatke (verzija, macOS, čitač i odgovor kartice, bez ličnih podataka)"), isOn: $attach)
                     .toggleStyle(.checkbox)
-                Text(t("Oznaka ove instalacije: \(Support.installID). Šalje se uz svaku poruku, da bismo znali da više poruka stiže sa istog Mac-a."))
+                Text(t("Oznaka ove instalacije: \(Support.installID). Šalje se uz svaku poruku, da bismo znali da više poruka stiže sa istog uređaja."))
                     .font(.caption).foregroundStyle(.tertiary).textSelection(.enabled)
                 HStack(spacing: 10) {
                     Button { Task { await send() } } label: { Label(t("Pošalji"), systemImage: "paperplane") }

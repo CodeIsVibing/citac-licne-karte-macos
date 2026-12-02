@@ -16,6 +16,10 @@ struct RootView: View {
     @State private var columns = NavigationSplitViewVisibility.all
     @State private var query = ""
     @State private var confirmClear = false
+    /// The search field shows only when the read list no longer fits and gets a scroll bar.
+    @State private var listHeight: CGFloat = 0
+    @State private var viewportHeight: CGFloat = 0
+    private var showSearch: Bool { listHeight > viewportHeight + 1 || !query.isEmpty }
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
@@ -66,15 +70,17 @@ struct RootView: View {
                             }
                         }
                         .padding(.bottom, 8)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
                     }
                     .scrollIndicators(.automatic)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewportHeight = $0 }
                 } else {
                     Spacer(minLength: 0)
                 }
             }
             .padding(.horizontal, 10).padding(.top, 6)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .searchable(text: $query, placement: .sidebar, prompt: t("Pretraži očitane"))
+            .modifier(SidebarSearch(enabled: showSearch, query: $query))
             .confirmationDialog(t("Isprazniti listu očitanih?"), isPresented: $confirmClear) {
                 Button(t("Isprazni listu"), role: .destructive) { monitor.clearHistory() }
             } message: {
@@ -128,6 +134,19 @@ struct RootView: View {
                 firefox = await FirefoxStatus.checkInBackground()
                 await updater.checkIfStale()
             }
+        }
+    }
+}
+
+/// Search for the read list, attached only while it is needed.
+struct SidebarSearch: ViewModifier {
+    let enabled: Bool
+    @Binding var query: String
+    func body(content: Content) -> some View {
+        if enabled {
+            content.searchable(text: $query, placement: .sidebar, prompt: t("Pretraži očitane"))
+        } else {
+            content
         }
     }
 }

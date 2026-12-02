@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.18.3 (2026-12-02)
+
+- Pretraga u bočnoj traci se pojavljuje tek kada lista očitanih postane duža od prostora i dobije skrol.
+- Forma za poruke: „sa istog uređaja“ umesto „sa istog Mac-a“.
+- Email sa ključevima: umesto spiska funkcija, svaki paket ima dugme „Šta sadrži paket …“ ka stranici o paketima; naslov bez broja ključeva.
+
 ## v2.18.2 (2026-12-02)
 
 - Worker za poruke: šablon emaila sa licencnim ključevima (ključevi po paketima, opis paketa, uputstvo za aktivaciju, pregled porudžbine sa popustom) i zaštićena ruta za probno slanje. Ime aplikacije u emailovima više se ne piše velikim slovima. Aplikacija se ne menja.
