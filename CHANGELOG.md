@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.21.0 (2026-12-03)
+
+- **Licenca i 30 dana probe.** Svaki Mac dobija 30 dana svih funkcija. Posle toga čitanje kartica, prikaz, štampa, PDF i kopiranje ostaju besplatni zauvek, a ostalo otključava ključ za paket Lični ili Poslovni. Ekran „Licenca“ (dole u bočnoj traci) pokazuje probu ili paket, prima ključ, odjavljuje Mac radi prenosa ključa na drugi Mac i prikazuje šta je u kom paketu. Zaključane stavke imaju katanac, a njihov ekran nudi unos ključa i stranicu sa paketima. Ključ se proverava na serveru jednom, a posle radi i bez interneta (potpisan odgovor servera). Mac se prepoznaje po otisku hardverske oznake, bez ličnih podataka.
+- **Podešavanja (Cmd + zarez):** pismo (latinica ili ćirilica), otvaranje aplikacije pri ubacivanju kartice, automatski izveštaji, štampa odmah po čitanju, lista očitanih i ePorezi bez SmartBox-a su na jednom mestu, u tri kartice. Iz menija File su uklonjeni; tamo ostaju izvoz u Excel i brza promena pisma (Cmd + Shift + L).
+- **Novi raspored bočne trake:** „Prijava i kartica“, „Dokumenti“ i „Za firme“. „Elektronski potpis“ se sada zove „Potpis u oblaku“, a „Prijava na eUpravu“ je „Prijava na portale“. Licenca i „Predlog ili poruka“ su dole, pored dugmeta za podešavanja.
+- **Firma kao ugovorna strana:** u ugovorima sa dve strane strana može da bude firma ili preduzetnik („Zastupa firmu“). Lična karta je zastupnikova, a upisuju se naziv, sedište, PIB, matični broj i funkcija zastupnika. PIB se proverava po kontrolnoj cifri.
+- **Četiri nova šablona:** ugovor o delu, zakup poslovnog prostora, najam vozila (sa saobraćajnom) i saglasnost za putovanje deteta u inostranstvo. Ukupno 14 šablona.
+- **Opisi na hover:** dugmad, polja, prekidači i stavke bočne trake imaju kratko objašnjenje kada se zadrži miš.
+
 ## v2.20.0 (2026-12-02)
 
 - **ePorezi bez programa SmartBox:** dok je aplikacija otvorena, ePorezi koristi ličnu kartu preko nje, za prijavu i potpis poreskih prijava. Nije potreban SmartBox, Java ni dodatni modul. PIN se unosi na stranici ePorezi; aplikacija nikad ne koristi poslednji pokušaj. Odeljak „ePorezi“ na ekranu prijave pokazuje stanje; uključuje se i isključuje u meniju File.

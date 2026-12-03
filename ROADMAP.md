@@ -33,7 +33,7 @@ Važno: `NSExtensionPrincipalClass` ne sme biti u Info.plist ekstenzije. Sa njim
 
 Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikacija) i jedan ključ (6005).
 
-## Prodaja i licenca (odluke od 01.12.2026, još nije napravljeno)
+## Prodaja i licenca (odluke od 01.12.2026; licenca i proba urađeni u v2.21.0)
 
 - Jedna aplikacija za sve. Plaćene funkcije otključava licencni ključ; nema posebnih verzija programa.
 - **30 dana besplatno**, sa svim funkcijama, bez kartice za plaćanje. Obavezno za svakog novog korisnika.
@@ -52,7 +52,8 @@ Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikaci
 - Naplata: Raiffeisen banka, internet plaćanje karticama (korisnik ima poslovni račun, nabavlja ugovor i tehničku dokumentaciju). Za sada prodaja samo u Srbiji, u dinarima. Prodavac: Queen of Compass (paušalac), podaci QoC na stranici i računima. Stranica za kupovinu u početku na QoC domenu.
 - Sve automatski (Cloudflare Worker): cena sa popustom na količinu se računa pre plaćanja, posle uplate se šalje licencni ključ, fiskalni račun i po potrebi eFaktura. Godišnja pretplata preko ponavljajućeg plaćanja sačuvanom karticom (Raiffeisen to navodi među funkcijama; potvrditi u ugovoru sa bankom) ili, rezervno, podsetnik sa linkom za plaćanje pred istek.
 - Povraćaj novca ne postoji: zamenjuje ga 30 dana probe, a pretplata se može otkazati pre isteka probe.
-- Provera ključa bez interneta: otvoreno.
+- **Licenca u aplikaciji (v2.21.0):** Worker (`worker/src/license.js`, KV `LICENSES`) beleži prvi dan probe po Mac-u (otisak IOPlatformUUID), aktivira i odjavljuje ključeve (jedan ključ, jedan Mac) i vraća odgovor potpisan Ed25519 ključem; aplikacija ga proverava ugrađenim javnim ključem, pa radi i bez interneta, a proverava se jednom dnevno. Privatni ključ i admin ključ su u ~/Documents/kredencijali (`Citac-licne-karte-licenca-privatni-kljuc.pem`, `Citac-licne-karte-worker-admin-kljuc`). Do izrade naplate ključevi se izdaju ručno: `POST /licenca/izdaj` sa zaglavljem `x-admin-key` i telom `{"pkg":"licni"|"poslovni","count":1,"send":true}` (send šalje email sa ključevima vlasniku).
+- Sistemski drajver za prijavu (Safari, Chrome, Brave) ostaje besplatan i posle probe: ekstenzija je u sandbox-u i ne vidi licencu aplikacije bez App Group-a, koji ad-hoc potpis ne garantuje.
 
 ### TODO za prodaju
 
@@ -72,14 +73,14 @@ Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikaci
 - **Slanje ugovora kupcu mejlom iz aplikacije: ne radi se** (odluka 02.12.2026: veći rizik od koristi, ugovor sadrži JMBG i adresu).
 - **Novo ime aplikacije:** korisnik želi ime u stilu „eŠalter“. Slobodni i bez upotrebe u Srbiji (02.12.2026): **ePult** (epult.rs slobodan, epult.com zauzet), **eIsprava** (.rs i .com slobodni), **eLična** (elicna.rs, elična.rs i elicna.com slobodni), mojŠalter (.rs i .com slobodni). Otpada ePečat (državni „e-Pečat u klaudu“). Kandidat „eŠalter“ (korisniku se dopada, još razmišlja). Provereno 02.12.2026: esalter.rs i ešalter.rs su slobodni, ali „eŠalter“ je već naziv državnog servisa Republičkog geodetskog zavoda (esalter.rgz.gov.rs), a esalter.com od 09.2026. koristi hrvatski servis za poreske obrasce. Rizik od zabune sa državom i spora oko imena.
 
-- Opis na hover: za svako polje, dugme, prekidač i stavku u bočnoj traci kratak opis čemu služi (`.help(...)`), pisan jednostavno, za ljude koji nisu tehnički potkovani.
+- Opis na hover: urađeno u v2.21.0. Novi ekrani dobijaju `.help(...)` za svako dugme i polje.
 
 ## Sledeće funkcije
 
 ### Može da se napravi, ali ne može da se testira bez korisnika (TODO, 02.12.2026)
 
 - **ePorezi bez SmartBox-a: urađeno u v2.20.0, čeka test korisnika.** Lokalni WebSocket server (127.0.0.1:17165/20806/65097, samo poreklo eporezi.purs.gov.rs i test.purs.gov.rs), XML-DSig potpis (C14N, RSA-SHA256, enveloped) kvalifikovanim sertifikatom. Provereno: protokol bez PIN-a, potpis XML-a test ključem nezavisno potvrđen (signxml), izmena dokumenta se otkriva. Prava prijava na ePorezi sa PIN-om: samo kad je brojač 3. Safari možda blokira ws:// sa https stranice; tada Chrome ili Brave.
-- **APR bez NexU-a i Jave:** isti princip (lokalni servis koji glumi NexU). Prvo snimiti razmenu prave NexU aplikacije sa APR-om; test traži pravi APR postupak.
+- **APR bez NexU-a: preskočeno (03.12.2026).** APR ima zvaničan NexU-APR za macOS (2.06, dmg na aplikacije3.apr.gov.rs/ElektronskoPotpisivanje). APR razgovara sa njim preko HTTPS-a na localhost:9889 (`/rest/apr/status`, `/rest/apr/sign`, XAdES-BASELINE-B, dokument preuzima i šalje sam NexU). Zamena bi tražila upis sopstvenog root sertifikata u Keychain i XAdES potpis, a ne može da se proveri bez pravog APR postupka.
 - **CROSO:** potpis dokumenata traži posebnu aplikaciju; isti pristup kao APR.
 - **PKS kartice:** čitanje sertifikata (ATR „SCE 8.0-C1V0“ je isti kao kod jedne vrste zdravstvene knjižice, pa se razlikuju po aplikacijama na kartici). Treba PKS kartica za test.
 - **Kvalifikovani vremenski žig (Pošta):** sada se koristi besplatan DigiCert/FreeTSA žig (nije kvalifikovan u Srbiji). Kvalifikovani žig Pošte se plaća; opcija za Poslovni paket.
@@ -93,7 +94,7 @@ Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikaci
 - **Saobraćajna dozvola:** urađeno u v2.3.0 (BER format iz Baš Čelika). Proveriti na pravoj saobraćajnoj sa `--probe` čim bude dostupna.
 - **Overa zdravstvene knjižice sa RFZO-a.** Datum overe se ne upisuje na karticu. Baš Čelik ga preuzima sa `rfzo.rs/api_overa.php` uz ključ sa njihove stranice. Za sada aplikacija nudi link ka proveri na rfzo.rs.
 - **Potpis više dokumenata, Word/ODT/RTF/TXT/HTML u PDF pa potpis, vidljiv pečat potpisa:** urađeno u v2.15.0.
-- **Ugovori iz šablona (vozilo, stvari, zakup stana, zajam, punomoćje) i prijava gosta za eTurista:** urađeno u v2.15.0. Kasnije: sopstveni šabloni firme (Word sa oznakama `{{kupac.ime}}`), firma kao ugovorna strana (PIB, matični broj).
+- **Ugovori iz šablona (vozilo, stvari, zakup stana, zajam, punomoćje) i prijava gosta za eTurista:** urađeno u v2.15.0. Kasnije: sopstveni šabloni firme (Word sa oznakama `{{kupac.ime}}`). Firma kao ugovorna strana: urađeno u v2.21.0.
 - **Elektronsko potpisivanje PDF-a:** urađeno u v2.12.0 (PAdES, potpis preko APDU komandi aplikacije, bez keychain-a). Proveriti na pravoj kartici: nova kartica (SCE 8.0) ima jedan sertifikat; da li ima nonRepudiation vidi se u `--probe`.
 - **Provera potpisanog PDF-a:** urađeno u v2.11.0. Dodati korene Halcom, E-Smart i PKS kada se nađu na zvaničnim sajtovima sa objavljenim otiscima.
 - **ePorezi.** Portal traži aplikaciju Smartbox. Baš Čelik ume da je emulira (`internal/smartbox`).

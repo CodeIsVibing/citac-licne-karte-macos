@@ -38,6 +38,7 @@ struct VerifyView: View {
             Text(t(file == nil ? "Prevucite potpisan PDF ovde" : "Prevucite drugi PDF ovde")).font(.headline)
             Button { choose() } label: { Label(t("Izaberi PDF…"), systemImage: "folder") }
                 .buttonStyle(SoftButtonStyle(prominent: file == nil))
+                .help(t("Izaberite potpisan PDF. Možete i da ga prevučete ovde."))
         }
         .frame(maxWidth: .infinity).padding(.vertical, 26)
         .background(RoundedRectangle(cornerRadius: 12).fill(dropHover ? Color.brand.opacity(0.08) : Color.primary.opacity(0.02)))

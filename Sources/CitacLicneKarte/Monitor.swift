@@ -169,13 +169,15 @@ final class CardMonitor: ObservableObject {
     private func finishRead(_ doc: CardDocument) {
         current = doc
         // The same card read again moves to the top instead of a second row
-        history.removeAll { $0.sameData(as: doc) }
-        history.insert(doc, at: 0)
+        if License.shared.allows(.history) {
+            history.removeAll { $0.sameData(as: doc) }
+            history.insert(doc, at: 0)
+        }
         if case .doc = route { route = .live }
         state = .read
         // Only on the reader screen: guest registration and contracts read cards for other work
         let onReader: Bool = switch route { case nil, .live?, .doc?: true; default: false }
-        if onReader && UserDefaults.standard.bool(forKey: Output.autoPrintKey) {
+        if onReader && UserDefaults.standard.bool(forKey: Output.autoPrintKey) && License.shared.allows(.autoPrint) {
             Output.print(doc, cyrillic: Script.isCyrillic, instant: true)
         }
         if doc.kind != .medical && doc.kind != .vehicle {

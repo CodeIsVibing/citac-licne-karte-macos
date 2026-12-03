@@ -7,12 +7,7 @@ import PDFKit
 struct CitacApp: App {
     @StateObject private var monitor = CardMonitor(demo: CommandLine.arguments.contains("--demo"))
     @StateObject private var updater = Updater()
-    @AppStorage("keepHistory") private var keepHistory = true
-    @AppStorage("openOnCardInsert") private var openOnCardInsert = true
     @AppStorage(Script.key) private var cyrillic = false
-    @AppStorage(Output.autoPrintKey) private var autoPrint = false
-    @AppStorage(Support.autoReportKey) private var autoReport = true
-    @AppStorage(SmartBox.enabledKey) private var smartBox = true
 
     init() {
         if CommandLine.arguments.contains("--self-test") { SelfTest.run() }
@@ -33,6 +28,25 @@ struct CitacApp: App {
                 } catch { print("ERROR:", error.localizedDescription); exit(1) }
             }
             sem.wait()
+        }
+        // --license-cli stanje|aktiviraj|odjavi [KEY]: the license calls the Licenca screen makes, for testing
+        if let i = CommandLine.arguments.firstIndex(of: "--license-cli"), i + 1 < CommandLine.arguments.count {
+            let a = Array(CommandLine.arguments[(i + 1)...])
+            Task { @MainActor in
+                let l = License.shared
+                do {
+                    switch a[0] {
+                    case "aktiviraj": try await l.activate(a[1])
+                    case "odjavi": try await l.deactivate()
+                    default: await l.refresh(force: true)
+                    }
+                } catch { print("ERROR:", error.localizedDescription) }
+                print("mac:", License.macID, "| status:", l.status, "| package:", l.package?.rawValue ?? "-", "| key:", l.key ?? "-",
+                      "| until:", l.validUntil.map { "\($0)" } ?? "-", "| trial days left:", l.trialDaysLeft,
+                      "| guest allowed:", l.allows(.guest), "| sign allowed:", l.allows(.sign))
+                exit(0)
+            }
+            RunLoop.main.run()
         }
         // --diagnostics: prints the reader part of a report (what "Pošalji izveštaj" attaches besides card answers)
         if CommandLine.arguments.contains("--diagnostics") {
@@ -74,25 +88,22 @@ struct CitacApp: App {
                 Button(t("O aplikaciji Čitač lične karte")) { About.show() }
                 Button(t("Proveri ažuriranja…")) { Task { await updater.check(manual: true) } }
             }
+            CommandGroup(after: .appSettings) {
+                Button(t("Licenca…")) { monitor.route = .license }
+            }
             CommandGroup(replacing: .newItem) {}
             CommandGroup(after: .importExport) {
                 Button(t("Izvezi očitane u Excel (CSV)…")) {
                     Output.save(CSV.make(monitor.history), name: "ocitani-dokumenti", type: "csv")
                 }
                 .keyboardShortcut("e")
-                .disabled(monitor.history.isEmpty)
+                .disabled(monitor.history.isEmpty || !License.shared.allows(.export))
                 Toggle(t("Ćirilica"), isOn: $cyrillic)
-                Toggle(t("Štampaj odmah po čitanju kartice"), isOn: $autoPrint)
-                Toggle(t("Automatski šalji izveštaj o nepoznatom čitaču ili kartici"), isOn: $autoReport)
-                Toggle(t("ePorezi bez programa SmartBox"), isOn: $smartBox)
-                    .onChange(of: smartBox) { _, on in if on { SmartBox.shared.start(monitor: monitor) } else { SmartBox.shared.stop() } }
-                Toggle(t("Otvori aplikaciju kada se ubaci kartica"), isOn: $openOnCardInsert)
-                    .onChange(of: openOnCardInsert) { _, _ in CardWatcherAgent.apply() }
-                Toggle(t("Čuvaj listu očitanih do kraja dana"), isOn: $keepHistory)
-                    .onChange(of: keepHistory) { _, _ in HistoryStore.save(monitor.history) }
-                Button(t("Obriši listu očitanih")) { monitor.clearHistory() }
-                    .disabled(monitor.history.isEmpty)
+                    .keyboardShortcut("l", modifiers: [.command, .shift])
             }
+        }
+        Settings {
+            SettingsView().environmentObject(monitor)
         }
     }
 }
@@ -234,15 +245,34 @@ enum SelfTest {
             let txt = (try? draft.pdf()).flatMap { PDFDocument(data: $0)?.string } ?? ""
             ok(txt.contains("Marija") && txt.contains("Petar") && !txt.contains("\\("), "template \(tpl.id)")
         }
+        // A company as a party: name, PIB and representative in the text and on the signature line
+        draft.start(ContractTemplate.officeLease); draft.take(a); draft.take(second)
+        for i in ContractTemplate.officeLease.inputs where i.kind != .date { draft.values[i.key] = i.kind == .amount ? "500" : "Probni tekst" }
+        draft.companies["tenant"] = Company(name: "Primer d.o.o.", address: "Beograd, Krunska 1", pib: "100002887", mb: "07654321")
+        ok(draft.missingInputs.isEmpty, "company filled")
+        let firm = (try? draft.pdf()).flatMap { PDFDocument(data: $0)?.string } ?? ""
+        ok(firm.contains("Primer d.o.o.") && firm.contains("100002887") && firm.contains("zastupa direktor Marija"),
+           "company party: \(firm.prefix(400))")
+        draft.companies["tenant"]?.name = ""
+        ok(draft.missingInputs == ["Naziv firme"], "company name required")
+        ok(Company.validPIB("100002887") && Company.validPIB("103920327") && !Company.validPIB("100002888") && !Company.validPIB("12345"), "PIB check")
+        ok(!ContractTemplate.receipt.allowsCompany && ContractTemplate.vehicleSale.allowsCompany, "company only in two-party contracts")
         draft.start(ContractTemplate.gift)
         ok(ContractDraft.ordered.first?.id == "gift" && ContractDraft.ordered.count == ContractTemplate.all.count, "last used template first")
         UserDefaults.standard.set(savedOrder, forKey: "contractLastUsed")
         draft.start(ContractTemplate.vehicleSale)
         ok(draft.missingRole(ContractTemplate.vehicleSale)?.key == "seller", "vehicle contract first step")
+        // License token: signed by the server, tampering is refused
+        let tok = "eyJtYWMiOiIwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsInRyaWFsU3RhcnQiOjE3OTYyNTgwMzQsImlzc3VlZCI6MTc5NjI1ODAzNH0.T20cGWTPAQuTuBmjxlqVZjaK7GgZwy5vxMO2LPoDj74kUGGBw31_f_wQRB_9eccy9e58eVxrdLuDiGTf7iaJAg"
+        ok(License.verify(tok)?.trialStart == 1796258034, "license token verifies")
+        ok(License.verify("eyJtYWMiOiIxMTIz" + tok.dropFirst(16)) == nil, "tampered license token refused")
+        ok(License.macID.count == 32 && License.macID == License.macID, "mac id stable")
         if !bad.isEmpty { bad.forEach { print("FAIL:", $0) }; print("SELF-TEST FAILED (\(bad.count))"); exit(1) }
     }
 
     static func run() {
+        // Texts are checked in Latin whatever script this Mac uses; the argument domain is never saved
+        UserDefaults.standard.setVolatileDomain([Script.key: false], forName: UserDefaults.argumentDomain)
         MainActor.assumeIsolated { mainThreadChecks() }
         let sem = DispatchSemaphore(value: 0)
         Task.detached {

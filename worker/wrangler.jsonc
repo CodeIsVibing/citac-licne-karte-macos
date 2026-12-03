@@ -7,6 +7,8 @@
   "workers_dev": true,
   // Email Routing on dynamiczenpath.com; the destination (secret TO) must be a verified address there
   "send_email": [{ "name": "MAIL" }],
+  // Licenses: Mac trial start and license keys (worker/src/license.js)
+  "kv_namespaces": [{ "binding": "LICENSES", "id": "95f2eac069274df892e61be6cc6626de" }],
   "vars": { "FROM": "citac-licne-karte@dynamiczenpath.com" },
   // At most 5 messages per minute from one address
   "ratelimits": [{ "name": "LIMIT", "namespace_id": "4101", "simple": { "limit": 5, "period": 60 } }]

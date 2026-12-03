@@ -2,6 +2,7 @@
 // The destination address is a secret (TO), never part of this public repository.
 import { EmailMessage } from "cloudflare:email";
 import { licenseEmail } from "./license-email.js";
+import { handleLicense } from "./license.js";
 
 const MAX_BODY = 20000;
 // Name in the subject and header; change here when the app gets its final name.
@@ -16,6 +17,11 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (req.method === "POST" && url.pathname === "/licenca-pregled") return previewLicense(req, env);
+    if (req.method === "POST" && url.pathname.startsWith("/licenca/")) {
+      const sendMail = (mail) => env.MAIL.send(new EmailMessage(env.FROM, env.TO,
+        mime({ from: env.FROM, to: env.TO, replyTo: "", subject: mail.subject, plain: mail.plain, html: mail.html })));
+      return handleLicense(req, { ...env, APP, sendMail }, url.pathname);
+    }
     if (req.method !== "POST" || url.pathname !== "/poruka") return new Response("Not found", { status: 404 });
 
     const ip = req.headers.get("cf-connecting-ip") || "unknown";

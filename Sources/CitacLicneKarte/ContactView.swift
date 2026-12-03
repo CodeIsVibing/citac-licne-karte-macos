@@ -208,6 +208,7 @@ struct ContactView: View {
                 HStack(spacing: 10) {
                     Text(t("Email za odgovor")).foregroundStyle(.secondary)
                     TextField(t("nije obavezno"), text: $email).textFieldStyle(.roundedBorder).frame(maxWidth: 300)
+                        .help(t("Upišite adresu ako želite odgovor. Ne koristi se ni za šta drugo."))
                 }
                 Toggle(t("Priloži tehničke podatke (verzija, macOS, čitač i odgovor kartice, bez ličnih podataka)"), isOn: $attach)
                     .toggleStyle(.checkbox)
@@ -217,6 +218,7 @@ struct ContactView: View {
                     Button { Task { await send() } } label: { Label(t("Pošalji"), systemImage: "paperplane") }
                         .buttonStyle(SoftButtonStyle(prominent: true))
                         .disabled(draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sending)
+                        .help(t("Šalje poruku autoru aplikacije, sa verzijom aplikacije i modelom Mac-a."))
                     if sending { ProgressView().controlSize(.small) }
                     if draft.report {
                         Button(t("Obična poruka")) { draft.report = false }.buttonStyle(.plain).foregroundStyle(.secondary)

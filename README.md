@@ -20,7 +20,7 @@ Potreban je macOS 14 (Sonoma) ili noviji, na Apple Silicon ili Intel Mac-u.
 
 ## Šta aplikacija radi
 
-- **Otvara se sama kada ubacite karticu** (može da se isključi u meniju File).
+- **Otvara se sama kada ubacite karticu** (može da se isključi u Podešavanjima, Cmd + zarez).
 - **Čita karticu čim je ubacite.** Na ekranu se vidi svaki korak: prepoznavanje kartice, podaci o dokumentu, lični podaci, adresa, fotografija.
 - **Lična karta:** sve vrste od 2008. do danas, uključujući ličnu kartu za strance i dozvolu za boravak.
 - **Zdravstvena knjižica (RFZO):** podaci o osiguraniku, adresa, osnov osiguranja i nosilac osiguranja.
@@ -39,8 +39,10 @@ Potreban je macOS 14 (Sonoma) ili noviji, na Apple Silicon ili Intel Mac-u.
 - **Vremenski žig:** potpisi dobijaju žig nezavisne službe (RFC 3161), pa vreme potpisa ne zavisi od sata na računaru.
 - **Prijava gosta (eTurista):** podaci sa lične karte gosta redom kojim ih traži forma, kopiranje jednim klikom i plutajući prozor iznad pregledača.
 - **Provera potpisa:** ko je potpisao PDF, kada, i da li je dokument menjan posle potpisa (poređenje strana sa potpisanom verzijom, overa dokumenta). Prepoznaje MUP (lična karta), potpis u oblaku (eID) i Poštu.
-- **Predlog ili poruka:** forma za predloge i izveštaj kada čitač ili kartica nisu prepoznati, šalje se direktno iz aplikacije (Cloudflare Worker u folderu `worker/`). Za nepoznatu karticu ili čitač izveštaj se šalje i automatski, bez ličnih podataka (isključuje se u meniju File).
+- **Predlog ili poruka:** forma za predloge i izveštaj kada čitač ili kartica nisu prepoznati, šalje se direktno iz aplikacije (Cloudflare Worker u folderu `worker/`). Za nepoznatu karticu ili čitač izveštaj se šalje i automatski, bez ličnih podataka (isključuje se u Podešavanjima).
 - **Vodič „Šta mi treba?“** za elektronski potpis: potpis telefonom, promena telefona, greške u aplikaciji ConsentID, istekao sertifikat, zaključan PIN.
+- **Licenca:** 30 dana sve funkcije besplatno. Posle toga čitanje, prikaz, štampa, PDF i kopiranje ostaju besplatni, a ostalo otključava ključ za paket Lični ili Poslovni (ekran „Licenca“ dole u bočnoj traci).
+- **Podešavanja (Cmd + zarez):** pismo, štampa odmah po čitanju, lista očitanih, ePorezi i automatski izveštaji.
 - **Ažuriranje:** dugme „Proveri ažuriranja“ u bočnoj traci i u meniju. Kada izađe nova verzija, aplikacija je instalira jednim klikom sa GitHub-a.
 
 ## Prijava na eUpravu i eFakturu

@@ -2,7 +2,7 @@ import SwiftUI
 import UserNotifications
 
 enum Route: Hashable {
-    case live, firefox, pin, signature, verify, sign, guest, contract, contact
+    case live, firefox, pin, signature, verify, sign, guest, contract, contact, license
     case doc(UUID)
 }
 
@@ -11,6 +11,7 @@ enum Route: Hashable {
 struct RootView: View {
     @EnvironmentObject var monitor: CardMonitor
     @EnvironmentObject var updater: Updater
+    @ObservedObject private var license = License.shared
     // Filled off the main thread: the check reads files and runs pluginkit.
     @State private var firefox = FirefoxStatus()
     @State private var columns = NavigationSplitViewVisibility.all
@@ -28,18 +29,26 @@ struct RootView: View {
                 SidebarRow(route: .live, selection: $monitor.route) {
                     Label { Text(t("Čitač")) } icon: { StatusDot(color: monitor.state.color) }
                 }
-                Text(t("Alati")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    .padding(.horizontal, 10).padding(.top, 12).padding(.bottom, 2)
+                .help(t("Kartica u čitaču: podaci, štampa i PDF. Boja tačke pokazuje stanje čitača."))
+                section("Prijava i kartica")
                 SidebarRow(route: .firefox, selection: $monitor.route) {
-                    Label(t("Prijava na eUpravu"), systemImage: firefox.systemDriver || firefox.ready ? "checkmark.seal" : "exclamationmark.triangle")
+                    Label(t("Prijava na portale"), systemImage: firefox.systemDriver || firefox.ready ? "checkmark.seal" : "exclamationmark.triangle")
                 }
-                SidebarRow(route: .signature, selection: $monitor.route) { Label(t("Elektronski potpis"), systemImage: "signature") }
-                SidebarRow(route: .sign, selection: $monitor.route) { Label(t("Potpiši dokumente"), systemImage: "square.and.pencil") }
-                SidebarRow(route: .verify, selection: $monitor.route) { Label(t("Provera potpisa"), systemImage: "checkmark.shield") }
-                SidebarRow(route: .contract, selection: $monitor.route) { Label(t("Ugovori"), systemImage: "doc.text") }
-                SidebarRow(route: .guest, selection: $monitor.route) { Label(t("Prijava gosta"), systemImage: "bed.double") }
-                SidebarRow(route: .pin, selection: $monitor.route) { Label(t("Promena PIN-a"), systemImage: "key") }
-                SidebarRow(route: .contact, selection: $monitor.route) { Label(t("Predlog ili poruka"), systemImage: "envelope") }
+                .help(t("Prijava ličnom kartom na eUpravu, ePorezi, eFakturu i druge državne portale."))
+                SidebarRow(route: .pin, selection: $monitor.route, locked: !license.allows(.pin)) { Label(t("Promena PIN-a"), systemImage: "key") }
+                    .help(t("Promena PIN-a lične karte i broj preostalih pokušaja."))
+                section("Dokumenti")
+                SidebarRow(route: .sign, selection: $monitor.route, locked: !license.allows(.sign)) { Label(t("Potpiši dokumente"), systemImage: "square.and.pencil") }
+                    .help(t("Elektronski potpis PDF-a i Word dokumenata ličnom kartom, jednim klikom."))
+                SidebarRow(route: .verify, selection: $monitor.route, locked: !license.allows(.verify)) { Label(t("Provera potpisa"), systemImage: "checkmark.shield") }
+                    .help(t("Proverava ko je potpisao PDF, da li potpis važi i da li je dokument menjan posle potpisa."))
+                SidebarRow(route: .contract, selection: $monitor.route, locked: !license.allows(.contracts)) { Label(t("Ugovori"), systemImage: "doc.text") }
+                    .help(t("Ugovori iz šablona: podaci sa kartica se upisuju sami."))
+                SidebarRow(route: .signature, selection: $monitor.route) { Label(t("Potpis u oblaku"), systemImage: "signature") }
+                    .help(t("Besplatan državni potpis u oblaku (eID) i aplikacija ConsentID: kako se dobija i koristi."))
+                section("Za firme")
+                SidebarRow(route: .guest, selection: $monitor.route, locked: !license.allows(.guest)) { Label(t("Prijava gosta"), systemImage: "bed.double") }
+                    .help(t("Podaci gosta poređani kao u eTurista, za prepisivanje jednim klikom po polju."))
 
                 if !monitor.history.isEmpty {
                     let shown = monitor.history.filter { $0.matches(query) }
@@ -51,6 +60,7 @@ struct RootView: View {
                             .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)
                             .help(t("Isprazni listu očitanih"))
                     }
+                    .help(t("Kartice očitane danas. Lista se briše na kraju dana."))
                     .padding(.horizontal, 10).padding(.top, 14).padding(.bottom, 2)
                     ScrollView {
                         VStack(alignment: .leading, spacing: 2) {
@@ -75,6 +85,10 @@ struct RootView: View {
                     .scrollIndicators(.automatic)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewportHeight = $0 }
                 } else {
+                    if !license.allows(.history) {
+                        Label(t("Lista očitanih: paket Poslovni"), systemImage: "lock").font(.caption).foregroundStyle(.secondary)
+                            .padding(.horizontal, 10).padding(.top, 14)
+                    }
                     Spacer(minLength: 0)
                 }
             }
@@ -89,6 +103,18 @@ struct RootView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
                     Divider()
+                    VStack(spacing: 2) {
+                        SidebarRow(route: .license, selection: $monitor.route) {
+                            Label { Text(t(license.status)).lineLimit(1) } icon: {
+                                Image(systemName: license.package != nil ? "checkmark.seal" : license.inTrial ? "clock" : "lock.open")
+                            }
+                        }
+                        .help(t("Proba, paketi i licencni ključ."))
+                        SidebarRow(route: .contact, selection: $monitor.route) { Label(t("Predlog ili poruka"), systemImage: "envelope") }
+                            .help(t("Pišite nam: predlog nove funkcije, problem ili pitanje. Stiže direktno autoru aplikacije."))
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    Divider()
                     UpdateFooter().padding(.horizontal, 14).padding(.vertical, 10)
                 }
                 // Opaque bar, so rows scrolling underneath do not show through
@@ -100,13 +126,14 @@ struct RootView: View {
                 switch monitor.route ?? .live {
                 case .live: LiveView()
                 case .firefox: FirefoxView(status: $firefox)
-                case .pin: PinView()
+                case .pin: PinView().requires(.pin)
                 case .signature: SignatureView()
-                case .verify: VerifyView()
-                case .sign: SignPDFView()
-                case .guest: GuestView()
-                case .contract: ContractView()
+                case .verify: VerifyView().requires(.verify)
+                case .sign: SignPDFView().requires(.sign)
+                case .guest: GuestView().requires(.guest)
+                case .contract: ContractView().requires(.contracts)
                 case .contact: ContactView()
+                case .license: LicenseView()
                 case .doc(let id):
                     if let d = monitor.history.first(where: { $0.id == id }) { DocumentView(doc: d, fromHistory: true) }
                     else { LiveView() }
@@ -115,7 +142,8 @@ struct RootView: View {
             .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
         }
         .task {
-            if !CommandLine.arguments.contains("--demo") { SmartBox.shared.start(monitor: monitor) }
+            await license.refresh()
+            if !CommandLine.arguments.contains("--demo") && license.allows(.ePorezi) { SmartBox.shared.start(monitor: monitor) }
             firefox = await FirefoxStatus.checkInBackground()
             if CommandLine.arguments.contains("--show-login") { monitor.route = .firefox }  // screenshots
             if CommandLine.arguments.contains("--show-signature") { monitor.route = .signature }
@@ -124,6 +152,7 @@ struct RootView: View {
             if CommandLine.arguments.contains("--show-guest") { monitor.route = .guest }
             if CommandLine.arguments.contains("--show-contract") { monitor.route = .contract }
             if CommandLine.arguments.contains("--show-contact") { monitor.route = .contact }
+            if CommandLine.arguments.contains("--show-license") { monitor.route = .license }
             await updater.checkIfStale()
             // --auto-update: runs the same update as the Ažuriraj button (used to test updates)
             if CommandLine.arguments.contains("--auto-update"), case .available = updater.state {
@@ -136,6 +165,13 @@ struct RootView: View {
                 await updater.checkIfStale()
             }
         }
+    }
+}
+
+extension RootView {
+    func section(_ title: String) -> some View {
+        Text(t(title)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            .padding(.horizontal, 10).padding(.top, 12).padding(.bottom, 2)
     }
 }
 
@@ -198,6 +234,7 @@ struct UpdateFooter: View {
         case .available(let v, let notes):
             HStack(spacing: 8) {
                 Button(t("Ažuriraj")) { Task { await updater.update() } }.buttonStyle(SoftButtonStyle(prominent: true))
+                    .help(t("Preuzima i instalira novu verziju. Aplikacija se posle toga sama ponovo otvori."))
                 if !notes.isEmpty {
                     Button(t("Šta je novo")) { showNotes = true }.buttonStyle(.link)
                         .popover(isPresented: $showNotes, arrowEdge: .trailing) { ReleaseNotes(version: v, notes: notes) }
@@ -206,9 +243,15 @@ struct UpdateFooter: View {
         case .updating, .checking:
             Button(t("Proveri ažuriranja")) {}.buttonStyle(SoftButtonStyle()).disabled(true)
         default:
-            Button { Task { await updater.check(manual: true) } } label: {
-                Label(t("Proveri ažuriranja"), systemImage: "arrow.triangle.2.circlepath")
-            }.buttonStyle(SoftButtonStyle())
+            HStack(spacing: 6) {
+                Button { Task { await updater.check(manual: true) } } label: {
+                    Label(t("Proveri ažuriranja"), systemImage: "arrow.triangle.2.circlepath")
+                }.buttonStyle(SoftButtonStyle())
+                    .help(t("Proverava da li na GitHub-u postoji nova verzija aplikacije."))
+                SettingsLink { Image(systemName: "gearshape") }
+                    .buttonStyle(SoftButtonStyle())
+                    .help(t("Podešavanja: pismo, štampa, lista očitanih, ePorezi (Cmd + zarez)."))
+            }
         }
     }
 }
@@ -382,7 +425,7 @@ struct DocumentView: View {
                 header
                 VStack(alignment: .leading, spacing: 10) {
                     actions
-                    if !fromHistory {
+                    if !fromHistory && License.shared.allows(.autoPrint) {
                         Toggle(t("Štampaj odmah po čitanju kartice"), isOn: $autoPrint)
                             .toggleStyle(.checkbox).foregroundStyle(.secondary)
                             .help(t("Svaka ubačena kartica se štampa na podrazumevanom štampaču, bez klika i bez prozora za štampu."))
@@ -462,6 +505,7 @@ struct DocumentView: View {
         HStack(spacing: compact ? 8 : 10) {
             Button { Output.print(doc, cyrillic: cyrillic) } label: { Label(t("Štampaj"), systemImage: "printer") }
                 .buttonStyle(SoftButtonStyle(prominent: true)).keyboardShortcut("p").fixedSize()
+                .help(t("Štampa podatke sa kartice na jednoj strani (Cmd + P)."))
             Button { Output.save(Output.pdf(doc, cyrillic: cyrillic), name: doc.fileName, type: "pdf") } label: {
                 Label(t("Sačuvaj PDF"), systemImage: "arrow.down.doc")
                     .labelStyle(compact ? AnyLabelStyle(.iconOnly) : AnyLabelStyle(.titleAndIcon))
@@ -503,8 +547,11 @@ struct DocumentView: View {
                 HStack(spacing: 8) {
                     Button(t("Otvori proveru na rfzo.rs")) { NSWorkspace.shared.open(URL(string: "https://rfzo.rs/dobrodosli2")!) }
                         .buttonStyle(SoftButtonStyle(prominent: true))
+                        .help(t("Otvara stranicu RFZO-a na kojoj se proverava da li je knjižica overena."))
                     Button(t("Kopiraj broj kartice")) { copy(card) }.buttonStyle(SoftButtonStyle()).disabled(card.isEmpty)
+                        .help(t("Kopira broj zdravstvene kartice, za lepljenje na stranici RFZO-a."))
                     Button(t("Kopiraj LBO")) { copy(lbo) }.buttonStyle(SoftButtonStyle()).disabled(lbo.isEmpty)
+                        .help(t("Kopira lični broj osiguranika (LBO)."))
                 }
             }
         }
@@ -602,12 +649,13 @@ struct CertificatePanel: View {
         return row(icon: "checkmark.seal", title: "Sertifikat na čipu") {
             Text(t(text)).foregroundStyle(color).fontWeight(color == .green ? .regular : .semibold)
             if let note { Text(t(note)).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-            if days >= 0 {
+            if days >= 0 && License.shared.allows(.reminder) {
                 if let reminder {
                     Label(t(reminder), systemImage: "bell.fill").font(.callout).foregroundStyle(.secondary)
                 } else {
                     Button { Task { await setReminder(c) } } label: { Label(t("Podseti me pre isteka"), systemImage: "bell") }
                         .buttonStyle(SoftButtonStyle()).controlSize(.small)
+                        .help(t("macOS vas obaveštava 30 i 7 dana pre isteka sertifikata, i kada je aplikacija zatvorena."))
                 }
                 if let reminderError { Text(t(reminderError)).font(.callout).foregroundStyle(.orange) }
             }
@@ -749,6 +797,7 @@ struct FirefoxView: View {
                                 .padding(12)
                             }
                             .buttonStyle(CardButtonStyle())
+                            .help(t("Otvara portal u podrazumevanom pregledaču."))
                         }
                     }
                     Text(t("Portal se otvara u vašem podrazumevanom pregledaču.")).font(.caption).foregroundStyle(.tertiary)
@@ -784,6 +833,7 @@ struct FirefoxView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).hoverRow()
+                .help(t("Podešavanje Firefox-a, potrebno samo ako se prijavljujete iz Firefox-a."))
                 if showFirefox {
                     VStack(alignment: .leading, spacing: 12) {
                         Text(t("Firefox ne koristi drajver sistema, nego svoj modul. Potreban je samo ako se prijavljujete iz Firefox-a."))
@@ -799,6 +849,7 @@ struct FirefoxView: View {
                             HStack(spacing: 12) {
                                 Button(t(working ? "Podešavam…" : "Podesi Firefox")) { Task { await setup() } }
                                     .buttonStyle(SoftButtonStyle(prominent: true)).disabled(working)
+                                    .help(t("Instalira modul za ličnu kartu u Firefox. macOS traži lozinku ovog Mac-a."))
                                 if working { ProgressView().controlSize(.small) }
                             }
                             Text(t("macOS traži lozinku ovog Mac-a, jer se podešavanje upisuje za sve korisnike."))
@@ -872,8 +923,9 @@ private struct EPoreziSection: View {
                 Label(t(box.port == nil ? "Isključeno" : "Uključeno"), systemImage: box.port == nil ? "pause.circle" : "checkmark.circle.fill")
                     .font(.callout).foregroundStyle(box.port == nil ? Color.secondary : Color.green)
             }
-            Text(t(box.port == nil
-                   ? "Uključuje se u meniju File. Tada ePorezi koristi ličnu kartu preko ove aplikacije, bez programa SmartBox i bez Jave."
+            Text(t(!License.shared.allows(.ePorezi) ? "Ova funkcija je u paketu Lični. Bez nje ePorezi i dalje radi sa programom SmartBox."
+                   : box.port == nil
+                   ? "Uključuje se u Podešavanjima (Cmd + zarez). Tada ePorezi koristi ličnu kartu preko ove aplikacije, bez programa SmartBox i bez Jave."
                    : "Dok je aplikacija otvorena, ePorezi koristi ličnu kartu preko nje: prijava i potpis poreskih prijava, bez programa SmartBox. PIN unosite na stranici ePorezi; aplikacija nikad ne koristi poslednji pokušaj."))
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if let e = box.lastEvent {
@@ -881,6 +933,7 @@ private struct EPoreziSection: View {
             }
             Button { NSWorkspace.shared.open(URL(string: "https://eporezi.purs.gov.rs")!) } label: { Label(t("Otvori ePorezi"), systemImage: "safari") }
                 .buttonStyle(SoftButtonStyle())
+                .help(t("Otvara portal Poreske uprave. Prijava ide ličnom kartom preko ove aplikacije."))
         }
     }
 }
@@ -1015,6 +1068,7 @@ struct PinView: View {
                     HStack(spacing: 12) {
                         Button(t("Promeni PIN")) { Task { await change() } }
                             .buttonStyle(SoftButtonStyle(prominent: true)).disabled(!canSubmit)
+                            .help(t("Menja PIN na kartici. Tačan trenutni PIN vraća brojač pokušaja na 3."))
                         if working { ProgressView().controlSize(.small) }
                     }
                     Text(t("Posle 3 pogrešna unosa trenutnog PIN-a kartica se zaključava. Proverite PIN pre slanja."))
@@ -1079,14 +1133,21 @@ extension Color {
 struct SidebarRow<Content: View>: View {
     let route: Route
     @Binding var selection: Route?
+    /// Small lock at the end: the trial or package no longer covers this screen.
+    var locked = false
     @ViewBuilder let content: Content
     @State private var hover = false
 
     var body: some View {
         let selected = selection == route
         Button { selection = route } label: {
-            content
-                .labelStyle(SidebarLabelStyle())
+            HStack(spacing: 4) {
+                content.labelStyle(SidebarLabelStyle())
+                if locked {
+                    Spacer(minLength: 0)
+                    Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.tertiary)
+                }
+            }
                 .padding(.horizontal, 10).padding(.vertical, 6)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
@@ -1152,6 +1213,7 @@ struct SignatureView: View {
                         Label(t("Otvori potpis u oblaku"), systemImage: "signature")
                     }
                     .buttonStyle(SoftButtonStyle(prominent: true))
+                    .help(t("Otvara državni portal za potpis u oblaku."))
                     Button(t("Saznajte više")) { NSWorkspace.shared.open(URL(string: "https://cloud.eid.gov.rs/ca")!) }
                         .buttonStyle(SoftButtonStyle())
                 }
@@ -1162,6 +1224,7 @@ struct SignatureView: View {
                         Text(t("PDF možete da potpišete i ličnom kartom, direktno u ovoj aplikaciji, bez portala."))
                             .fixedSize(horizontal: false, vertical: true)
                         Button(t("Potpiši PDF ličnom kartom")) { monitor.route = .sign }.buttonStyle(SoftButtonStyle()).controlSize(.small)
+                            .help(t("Otvara ekran za potpis dokumenata ličnom kartom."))
                     }
                 }
                 .font(.callout).padding(12)

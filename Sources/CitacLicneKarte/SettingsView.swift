@@ -1,0 +1,85 @@
+import SwiftUI
+
+/// Podešavanja (Cmd + ,): every on/off setting in one place, grouped by what it affects.
+struct SettingsView: View {
+    @EnvironmentObject var monitor: CardMonitor
+    @ObservedObject private var license = License.shared
+    @AppStorage(Script.key) private var cyrillic = false
+    @AppStorage("openOnCardInsert") private var openOnCardInsert = true
+    @AppStorage("keepHistory") private var keepHistory = true
+    @AppStorage(Output.autoPrintKey) private var autoPrint = false
+    @AppStorage(Support.autoReportKey) private var autoReport = true
+    @AppStorage(SmartBox.enabledKey) private var smartBox = true
+    @State private var confirmClear = false
+
+    var body: some View {
+        TabView {
+            general.tabItem { Label(t("Opšte"), systemImage: "gearshape") }
+            reading.tabItem { Label(t("Čitanje i štampa"), systemImage: "printer") }
+            portals.tabItem { Label(t("Portali"), systemImage: "globe") }
+        }
+        .frame(width: 520)
+        .id(cyrillic)
+    }
+
+    private var general: some View {
+        Form {
+            Picker(t("Pismo"), selection: $cyrillic) {
+                Text(t("Latinica")).tag(false)
+                Text(t("Ćirilica")).tag(true)
+            }
+            .pickerStyle(.segmented)
+            .help(t("Pismo cele aplikacije, štampe, PDF-a i ugovora. Podaci sa kartice se prikazuju istim pismom."))
+            Toggle(t("Otvori aplikaciju kada se ubaci kartica"), isOn: $openOnCardInsert)
+                .onChange(of: openOnCardInsert) { _, _ in CardWatcherAgent.apply() }
+                .help(t("Aplikacija se sama otvori čim ubacite karticu u čitač, i kada je bila zatvorena."))
+            Section {
+                Toggle(t("Automatski šalji izveštaj o nepoznatom čitaču ili kartici"), isOn: $autoReport)
+                    .help(t("Kada čitač ili kartica nisu prepoznati, šalju se samo tehnički podaci (model čitača, odgovor kartice), nikad lični podaci."))
+            } footer: {
+                Text(t("Pomaže nam da dodamo podršku za čitače i kartice koje još ne poznajemo.")).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var reading: some View {
+        Form {
+            Toggle(t("Štampaj odmah po čitanju kartice"), isOn: $autoPrint)
+                .disabled(!license.allows(.autoPrint))
+                .help(t("Svaka ubačena kartica se štampa na podrazumevanom štampaču, bez klika i bez prozora za štampu."))
+            Section {
+                Toggle(t("Čuvaj listu očitanih do kraja dana"), isOn: $keepHistory)
+                    .disabled(!license.allows(.history))
+                    .onChange(of: keepHistory) { _, _ in HistoryStore.save(monitor.history) }
+                    .help(t("Lista ostaje i kada zatvorite aplikaciju. Na kraju dana se briše sama."))
+                Button(t("Obriši listu očitanih…"), role: .destructive) { confirmClear = true }
+                    .disabled(monitor.history.isEmpty)
+                    .help(t("Briše sve očitane dokumente sa liste i iz ovog Mac-a."))
+            } footer: {
+                if !license.allows(.autoPrint) {
+                    Text(t("Štampa odmah po čitanju i lista očitanih su u paketu Poslovni.")).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .confirmationDialog(t("Isprazniti listu očitanih?"), isPresented: $confirmClear) {
+            Button(t("Isprazni listu"), role: .destructive) { monitor.clearHistory() }
+        }
+    }
+
+    private var portals: some View {
+        Form {
+            Section {
+                Toggle(t("ePorezi bez programa SmartBox"), isOn: $smartBox)
+                    .disabled(!license.allows(.ePorezi))
+                    .onChange(of: smartBox) { _, on in if on { SmartBox.shared.start(monitor: monitor) } else { SmartBox.shared.stop() } }
+                    .help(t("Dok je aplikacija otvorena, ePorezi koristi ličnu kartu preko nje, bez programa SmartBox i bez Jave."))
+            } footer: {
+                Text(t("Prijava na eUpravu, eFakturu i ostale portale radi u svakom pregledaču, bez podešavanja. Firefox se podešava na ekranu „Prijava na portale“."))
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}

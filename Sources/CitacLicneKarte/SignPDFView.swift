@@ -97,6 +97,7 @@ struct SignPDFView: View {
                     }
                     Spacer(minLength: 8)
                     Button(t("Izaberi…")) { choose() }.buttonStyle(SoftButtonStyle())
+                        .help(t("Izaberite PDF, Word, RTF, TXT ili HTML dokument. Možete i da ga prevučete ovde."))
                 }
                 .padding(12)
             } else {
@@ -121,6 +122,7 @@ struct SignPDFView: View {
                 HStack {
                     Button { choose() } label: { Label(t("Dodaj još…"), systemImage: "plus") }
                         .buttonStyle(.plain).foregroundStyle(Color.brand).disabled(working)
+                        .help(t("Dodaje još dokumenata; svi se potpisuju jednim PIN-om."))
                     Spacer()
                     Button(t("Isprazni spisak")) { files = []; results = [] }
                         .buttonStyle(.plain).foregroundStyle(.secondary).disabled(working)
@@ -165,6 +167,7 @@ struct SignPDFView: View {
             HStack(spacing: 10) {
                 SecureField(t("PIN lične karte"), text: $pin)
                     .textFieldStyle(.roundedBorder).font(.title3.monospacedDigit()).frame(width: 180)
+                    .help(t("PIN lične karte, od 4 do 8 cifara. Ne čuva se nigde."))
                     .onChange(of: pin) { _, v in
                         let digits = String(v.filter(\.isNumber).prefix(8))
                         if digits != v { pin = digits }
@@ -174,6 +177,7 @@ struct SignPDFView: View {
                     Label(t(files.count > 1 ? "Potpiši sve (\(files.count))" : "Potpiši"), systemImage: "signature")
                 }
                 .buttonStyle(SoftButtonStyle(prominent: true)).disabled(!canSign)
+                .help(t("Potpisuje izabrane dokumente. Originali ostaju nepromenjeni, a potpisane kopije se čuvaju pored njih."))
                 if let progress {
                     ProgressView().controlSize(.small)
                     if progress.total > 1 {
@@ -184,6 +188,7 @@ struct SignPDFView: View {
             }
             TextField(t("Razlog potpisa (nije obavezno), npr. Saglasan sa sadržajem"), text: $reason)
                 .textFieldStyle(.roundedBorder).frame(maxWidth: 420)
+                .help(t("Upisuje se u potpis i vidi se pri proveri potpisa."))
             Toggle(t("Prikaži potpis na stranici"), isOn: $visible)
                 .toggleStyle(.checkbox)
                 .help(t("Pečat sa imenom, datumom i vrstom potpisa, dole desno na poslednjoj strani. Vidi se u svakom programu i na papiru."))
@@ -260,7 +265,7 @@ struct SignPDFView: View {
     private func choose() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = Self.allowed.compactMap { UTType(filenameExtension: $0) }
-        panel.allowsMultipleSelection = true
+        panel.allowsMultipleSelection = License.shared.allows(.batchSign)
         guard panel.runModal() == .OK else { return }
         _ = add(panel.urls)
     }
@@ -269,8 +274,14 @@ struct SignPDFView: View {
     private func add(_ urls: [URL]) -> Bool {
         let ok = urls.filter { Self.allowed.contains($0.pathExtension.lowercased()) }
         guard !ok.isEmpty, !working else { return false }
-        files += ok.filter { !files.contains($0) }
         results = []; error = nil
+        // More than one document at a time is in the Poslovni package
+        if !License.shared.allows(.batchSign) {
+            files = [ok[0]]
+            if ok.count > 1 { error = "Potpis više dokumenata odjednom je u paketu Poslovni. Izabran je prvi dokument." }
+            return true
+        }
+        files += ok.filter { !files.contains($0) }
         return true
     }
 
