@@ -52,7 +52,7 @@ Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikaci
 - Naplata: Raiffeisen banka, internet plaćanje karticama (korisnik ima poslovni račun, nabavlja ugovor i tehničku dokumentaciju). Za sada prodaja samo u Srbiji, u dinarima. Prodavac: Queen of Compass (paušalac), podaci QoC na stranici i računima. Stranica za kupovinu u početku na QoC domenu.
 - Sve automatski (Cloudflare Worker): cena sa popustom na količinu se računa pre plaćanja, posle uplate se šalje licencni ključ, fiskalni račun i po potrebi eFaktura. Godišnja pretplata preko ponavljajućeg plaćanja sačuvanom karticom (Raiffeisen to navodi među funkcijama; potvrditi u ugovoru sa bankom) ili, rezervno, podsetnik sa linkom za plaćanje pred istek.
 - Povraćaj novca ne postoji: zamenjuje ga 30 dana probe, a pretplata se može otkazati pre isteka probe.
-- **Licenca u aplikaciji (v2.21.0):** Worker (`worker/src/license.js`, KV `LICENSES`) beleži prvi dan probe po Mac-u (otisak IOPlatformUUID), aktivira i odjavljuje ključeve (jedan ključ, jedan Mac) i vraća odgovor potpisan Ed25519 ključem; aplikacija ga proverava ugrađenim javnim ključem, pa radi i bez interneta, a proverava se jednom dnevno. Privatni ključ i admin ključ su u ~/Documents/kredencijali (`Citac-licne-karte-licenca-privatni-kljuc.pem`, `Citac-licne-karte-worker-admin-kljuc`). Do izrade naplate ključevi se izdaju ručno: `POST /licenca/izdaj` sa zaglavljem `x-admin-key` i telom `{"pkg":"licni"|"poslovni","count":1,"send":true}` (send šalje email sa ključevima vlasniku).
+- **Licenca u aplikaciji (v2.21.0):** Worker (`worker/src/license.js`, KV `LICENSES`) beleži prvi dan probe po Mac-u (otisak IOPlatformUUID), aktivira i odjavljuje ključeve (jedan ključ, jedan Mac) i vraća odgovor potpisan Ed25519 ključem; aplikacija ga proverava ugrađenim javnim ključem, pa radi i bez interneta, a proverava se jednom dnevno. Privatni ključ i admin ključ su u ~/Documents/kredencijali (`Citac-licne-karte-licenca-privatni-kljuc.pem`, `Citac-licne-karte-worker-admin-kljuc`). Pregled svih Mac-ova (prvi dan probe, poslednje javljanje, model, macOS, verzija, paket, proba u toku ili istekla): `POST /licenca/uredjaji` sa istim zaglavljem `x-admin-key` (od v2.22.0). Do izrade naplate ključevi se izdaju ručno: `POST /licenca/izdaj` sa zaglavljem `x-admin-key` i telom `{"pkg":"licni"|"poslovni","count":1,"send":true}` (send šalje email sa ključevima vlasniku).
 - Sistemski drajver za prijavu (Safari, Chrome, Brave) ostaje besplatan i posle probe: ekstenzija je u sandbox-u i ne vidi licencu aplikacije bez App Group-a, koji ad-hoc potpis ne garantuje.
 
 ### TODO za prodaju
@@ -76,6 +76,17 @@ Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikaci
 - Opis na hover: urađeno u v2.21.0. Novi ekrani dobijaju `.help(...)` za svako dugme i polje.
 
 ## Sledeće funkcije
+
+### Predlog: nove usluge za firme (03.12.2026, čeka odluku korisnika)
+
+Sve koriste podatke koje aplikacija već čita sa lične karte:
+
+- **Identifikacija stranke (sprečavanje pranja novca):** obrazac sa podacima, fotografijom, datumom i vremenom identifikacije, za menjačnice, agencije za nekretnine, računovođe, advokate, zalagaonice i prodavce vozila. Zakon o sprečavanju pranja novca traži da čuvaju te podatke.
+- **Otkupni list:** otkup zlata, sekundarnih sirovina i polovne robe, gde se upisuju podaci prodavca.
+- **Pristupnica za člana:** teretane, sportski klubovi, udruženja, biblioteke (podaci člana, saglasnost za obradu podataka).
+- **Prijava kandidata za auto školu:** podaci kandidata poređani kao u obrascu za prijavu.
+- **Sezonski i povremeni poslovi:** podaci radnika za prijavu na portalu za sezonski rad i ugovor o privremenim i povremenim poslovima.
+- **Komisiona prodaja vozila:** ugovor za auto placeve (vlasnik daje vozilo placu na prodaju), uz saobraćajnu.
 
 ### Može da se napravi, ali ne može da se testira bez korisnika (TODO, 02.12.2026)
 

@@ -2,7 +2,9 @@
 // The app identifies a Mac by a hash of its hardware id ("mac"); nothing personal is stored.
 // Every answer carries a token signed with Ed25519 (secret LICENSE_PRIVATE_KEY, PKCS#8 base64);
 // the app checks it with the public key built into it, so it keeps working offline.
-// KV (LICENSES): "mac:<id>" -> { first }  and  "key:<KEY>" -> { pkg, until, email, order, mac }.
+// KV (LICENSES): "mac:<id>" -> { first, last, version, os, model, key }  and  "key:<KEY>" -> { pkg, until, email, order, mac }.
+// Device data (Mac model, macOS, app version) is kept so trials can be counted and reviewed (/licenca/uredjaji);
+// it is also the KV metadata, so the review lists every Mac without reading each entry.
 import { licenseEmail, PACKAGES } from "./license-email.js";
 
 const DAY = 86400000;
@@ -24,18 +26,24 @@ async function sign(env, payload) {
   return b64url(body) + "." + b64url(sig);
 }
 
+const short = (s) => String(s || "").replace(/[\r\n]+/g, " ").trim().slice(0, 80);
+
 // Trial start for this Mac (first time the server saw it) and the license bound to it, if any.
-async function token(env, mac, keyName) {
-  let seen = await env.LICENSES.get("mac:" + mac, "json");
-  if (!seen) {
-    seen = { first: Date.now() };
-    await env.LICENSES.put("mac:" + mac, JSON.stringify(seen));
-  }
+// Every call also records when the Mac was last seen and what it runs.
+async function token(env, mac, keyName, info = {}) {
+  const seen = (await env.LICENSES.get("mac:" + mac, "json")) || { first: Date.now() };
   const p = { mac, trialStart: Math.floor(seen.first / 1000), issued: Math.floor(Date.now() / 1000) };
+  let pkg = "";
   if (keyName) {
     const lic = await env.LICENSES.get("key:" + keyName, "json");
-    if (lic && lic.mac === mac) Object.assign(p, { key: keyName, pkg: lic.pkg, until: Math.floor(lic.until / 1000) });
+    if (lic && lic.mac === mac) {
+      Object.assign(p, { key: keyName, pkg: lic.pkg, until: Math.floor(lic.until / 1000) });
+      pkg = lic.pkg;
+    }
   }
+  const rec = { first: seen.first, last: Date.now(), version: short(info.version) || seen.version || "",
+                os: short(info.os) || seen.os || "", model: short(info.model) || seen.model || "", key: p.key || "", pkg };
+  await env.LICENSES.put("mac:" + mac, JSON.stringify(rec), { metadata: rec });
   return sign(env, p);
 }
 
@@ -43,6 +51,7 @@ const json = (o, status = 200) => new Response(JSON.stringify(o), { status, head
 
 export async function handleLicense(req, env, path) {
   if (path === "/licenca/izdaj") return issue(req, env);
+  if (path === "/licenca/uredjaji") return devices(req, env);
   const ip = req.headers.get("cf-connecting-ip") || "unknown";
   if (path !== "/licenca/stanje") {
     const { success } = await env.LIMIT.limit({ key: "lic:" + ip });
@@ -53,7 +62,8 @@ export async function handleLicense(req, env, path) {
   if (!validMac(m.mac)) return json({ ok: false, error: "Neispravan zahtev." }, 400);
   const key = normKey(m.key);
 
-  if (path === "/licenca/stanje") return json({ ok: true, token: await token(env, m.mac, key) });
+  const info = { version: m.version, os: m.os, model: m.model };
+  if (path === "/licenca/stanje") return json({ ok: true, token: await token(env, m.mac, key, info) });
 
   const lic = key && await env.LICENSES.get("key:" + key, "json");
   if (path === "/licenca/aktiviraj") {
@@ -65,16 +75,38 @@ export async function handleLicense(req, env, path) {
     lic.mac = m.mac;
     lic.activated = Date.now();
     await env.LICENSES.put("key:" + key, JSON.stringify(lic));
-    return json({ ok: true, token: await token(env, m.mac, key) });
+    return json({ ok: true, token: await token(env, m.mac, key, info) });
   }
   if (path === "/licenca/odjavi") {
     if (lic && lic.mac === m.mac) {
       delete lic.mac;
       await env.LICENSES.put("key:" + key, JSON.stringify(lic));
     }
-    return json({ ok: true, token: await token(env, m.mac, null) });
+    return json({ ok: true, token: await token(env, m.mac, null, info) });
   }
   return new Response("Not found", { status: 404 });
+}
+
+// Every Mac that started the app: trial start, last seen, model, macOS, version, package. Needs ADMIN_KEY.
+// Sorted by first day; "trial" is "u toku" for the first 30 days, then "istekla" unless a package is active.
+async function devices(req, env) {
+  if (!env.ADMIN_KEY || req.headers.get("x-admin-key") !== env.ADMIN_KEY) return new Response("Not found", { status: 404 });
+  const rows = [];
+  let cursor;
+  do {
+    const page = await env.LICENSES.list({ prefix: "mac:", cursor });
+    for (const k of page.keys) {
+      const m = k.metadata || {};
+      const day = (t) => t ? new Date(t).toISOString().slice(0, 10) : "";
+      rows.push({ mac: k.name.slice(4, 12), first: day(m.first), last: day(m.last), model: m.model || "", os: m.os || "",
+                  version: m.version || "", pkg: m.pkg || "",
+                  trial: m.pkg ? "paket" : (Date.now() - (m.first || 0) < 30 * DAY ? "u toku" : "istekla") });
+    }
+    cursor = page.list_complete ? null : page.cursor;
+  } while (cursor);
+  rows.sort((a, b) => a.first.localeCompare(b.first));
+  const count = (v) => rows.filter((r) => r.trial === v).length;
+  return json({ ok: true, total: rows.length, trialActive: count("u toku"), trialExpired: count("istekla"), licensed: count("paket"), devices: rows });
 }
 
 // Issues keys (until the payment flow exists). Needs the ADMIN_KEY secret.

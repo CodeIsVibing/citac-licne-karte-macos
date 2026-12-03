@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.22.0 (2026-12-03)
+
+- **„Elektronski potpis“:** ekran za potpis dokumenata ličnom kartom se sada tako zove (ranije „Potpiši dokumente“). Državni potpis u oblaku ostaje pod „Potpis u oblaku“.
+- **Izgled:** u Podešavanjima (Opšte) bira se „Kao sistem“, „Svetla“ ili „Tamna“. Podrazumevano aplikacija prati macOS.
+- **Pregled proba:** uz oznaku Mac-a server sada beleži model Mac-a, verziju macOS-a i aplikacije i dan poslednjeg javljanja. Tako se vidi koliko Mac-ova je počelo probu, kome je istekla i ko ima paket. Lični podaci se ne šalju; ekran „Licenca“ to navodi.
+
 ## v2.21.0 (2026-12-03)
 
 - **Licenca i 30 dana probe.** Svaki Mac dobija 30 dana svih funkcija. Posle toga čitanje kartica, prikaz, štampa, PDF i kopiranje ostaju besplatni zauvek, a ostalo otključava ključ za paket Lični ili Poslovni. Ekran „Licenca“ (dole u bočnoj traci) pokazuje probu ili paket, prima ključ, odjavljuje Mac radi prenosa ključa na drugi Mac i prikazuje šta je u kom paketu. Zaključane stavke imaju katanac, a njihov ekran nudi unos ključa i stranicu sa paketima. Ključ se proverava na serveru jednom, a posle radi i bez interneta (potpisan odgovor servera). Mac se prepoznaje po otisku hardverske oznake, bez ličnih podataka.

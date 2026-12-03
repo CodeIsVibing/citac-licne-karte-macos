@@ -1,5 +1,17 @@
 import SwiftUI
 
+/// Light or dark look; "system" follows macOS (the default).
+enum Appearance {
+    static let key = "appearance"
+    @MainActor static func apply(_ value: String? = nil) {
+        switch value ?? UserDefaults.standard.string(forKey: key) ?? "system" {
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        default: NSApp.appearance = nil
+        }
+    }
+}
+
 /// Podešavanja (Cmd + ,): every on/off setting in one place, grouped by what it affects.
 struct SettingsView: View {
     @EnvironmentObject var monitor: CardMonitor
@@ -10,6 +22,7 @@ struct SettingsView: View {
     @AppStorage(Output.autoPrintKey) private var autoPrint = false
     @AppStorage(Support.autoReportKey) private var autoReport = true
     @AppStorage(SmartBox.enabledKey) private var smartBox = true
+    @AppStorage(Appearance.key) private var appearance = "system"
     @State private var confirmClear = false
 
     var body: some View {
@@ -30,6 +43,14 @@ struct SettingsView: View {
             }
             .pickerStyle(.segmented)
             .help(t("Pismo cele aplikacije, štampe, PDF-a i ugovora. Podaci sa kartice se prikazuju istim pismom."))
+            Picker(t("Izgled"), selection: $appearance) {
+                Text(t("Kao sistem")).tag("system")
+                Text(t("Svetla")).tag("light")
+                Text(t("Tamna")).tag("dark")
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: appearance) { _, v in Appearance.apply(v) }
+            .help(t("Svetla ili tamna verzija aplikacije. „Kao sistem“ prati podešavanje macOS-a."))
             Toggle(t("Otvori aplikaciju kada se ubaci kartica"), isOn: $openOnCardInsert)
                 .onChange(of: openOnCardInsert) { _, _ in CardWatcherAgent.apply() }
                 .help(t("Aplikacija se sama otvori čim ubacite karticu u čitač, i kada je bila zatvorena."))

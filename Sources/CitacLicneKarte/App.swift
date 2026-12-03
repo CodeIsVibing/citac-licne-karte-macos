@@ -70,6 +70,7 @@ struct CitacApp: App {
             exit(0)
         }
         NSApplication.shared.setActivationPolicy(.regular)
+        MainActor.assumeIsolated { Appearance.apply() }
         TokenDriverRegistration.register()
         if !CommandLine.arguments.contains("--demo") { CardWatcherAgent.apply() }
     }

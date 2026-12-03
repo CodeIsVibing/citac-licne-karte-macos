@@ -45,7 +45,7 @@ struct SignPDFView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(t("Potpiši dokumente")).font(.system(size: 26, weight: .semibold)).tracking(-0.3)
+                    Text(t("Elektronski potpis")).font(.system(size: 26, weight: .semibold)).tracking(-0.3)
                     Text(t("Potpišite jedan ili više dokumenata sertifikatom sa lične karte, jednim PIN-om. Originali ostaju nepromenjeni, a potpisane kopije se čuvaju pored njih."))
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
@@ -150,7 +150,7 @@ struct SignPDFView: View {
                     Label(t("Kvalifikovani elektronski potpis: ista pravna snaga kao svojeručni."), systemImage: "checkmark.seal.fill")
                         .font(.callout).foregroundStyle(.green)
                 } else {
-                    Label(t("Sertifikat na ovoj kartici je namenjen prijavi. Potpis će biti tehnički ispravan, ali možda ne i kvalifikovan. Za kvalifikovani potpis bez rizika koristite potpis u oblaku (Elektronski potpis)."),
+                    Label(t("Sertifikat na ovoj kartici je namenjen prijavi. Potpis će biti tehnički ispravan, ali možda ne i kvalifikovan. Za kvalifikovani potpis bez rizika koristite „Potpis u oblaku“."),
                           systemImage: "exclamationmark.triangle.fill")
                         .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                 }

@@ -130,7 +130,10 @@ final class License: ObservableObject {
         var req = URLRequest(url: Self.server.appendingPathComponent(action), timeoutInterval: 20)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try JSONSerialization.data(withJSONObject: ["mac": Self.macID, "key": key ?? ""])
+        // Device data for the trial overview: model, macOS and app version, nothing personal
+        let model = await Task.detached { Support.macModel }.value
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["mac": Self.macID, "key": key ?? "", "version": Repo.version,
+                                                                   "os": ProcessInfo.processInfo.operatingSystemVersionString, "model": model])
         let data: Data
         do { (data, _) = try await URLSession.shared.data(for: req) }
         catch { throw AppError("Server nije dostupan. Proverite internet vezu i pokušajte ponovo.") }
@@ -243,7 +246,7 @@ struct LicenseView: View {
                         .foregroundStyle(ok ? .green : .orange).fixedSize(horizontal: false, vertical: true)
                 }
                 packages
-                Text(t("Oznaka ovog Mac-a: \(License.macID.prefix(8)). Ne sadrži lične podatke; služi da jedan ključ važi za jedan Mac."))
+                Text(t("Oznaka ovog Mac-a: \(License.macID.prefix(8)). Uz nju se šalju model Mac-a i verzije macOS-a i aplikacije, bez ličnih podataka, da jedan ključ važi za jedan Mac i da proba traje 30 dana po Mac-u."))
                     .font(.caption).foregroundStyle(.tertiary).textSelection(.enabled)
             }
             .padding(28).frame(maxWidth: 720, alignment: .leading).frame(maxWidth: .infinity)

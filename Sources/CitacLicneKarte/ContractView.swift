@@ -940,7 +940,7 @@ struct ContractView: View {
             if let note = tpl.note {
                 Label(t(note), systemImage: "info.circle").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            Text(t("Sačuvan PDF možete i elektronski potpisati u „Potpiši PDF“."))
+            Text(t("Sačuvan PDF možete i elektronski potpisati u „Elektronski potpis“."))
                 .font(.caption).foregroundStyle(.tertiary)
         }
         .transition(.opacity)

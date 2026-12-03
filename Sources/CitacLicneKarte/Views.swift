@@ -38,7 +38,7 @@ struct RootView: View {
                 SidebarRow(route: .pin, selection: $monitor.route, locked: !license.allows(.pin)) { Label(t("Promena PIN-a"), systemImage: "key") }
                     .help(t("Promena PIN-a lične karte i broj preostalih pokušaja."))
                 section("Dokumenti")
-                SidebarRow(route: .sign, selection: $monitor.route, locked: !license.allows(.sign)) { Label(t("Potpiši dokumente"), systemImage: "square.and.pencil") }
+                SidebarRow(route: .sign, selection: $monitor.route, locked: !license.allows(.sign)) { Label(t("Elektronski potpis"), systemImage: "square.and.pencil") }
                     .help(t("Elektronski potpis PDF-a i Word dokumenata ličnom kartom, jednim klikom."))
                 SidebarRow(route: .verify, selection: $monitor.route, locked: !license.allows(.verify)) { Label(t("Provera potpisa"), systemImage: "checkmark.shield") }
                     .help(t("Proverava ko je potpisao PDF, da li potpis važi i da li je dokument menjan posle potpisa."))
@@ -1203,7 +1203,7 @@ struct SignatureView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(t("Elektronski potpis")).font(.system(size: 26, weight: .semibold)).tracking(-0.3)
+                    Text(t("Potpis u oblaku")).font(.system(size: 26, weight: .semibold)).tracking(-0.3)
                     Text(t("Država besplatno daje kvalifikovani elektronski potpis u oblaku. Njime potpisujete dokumente bez dodatnog čitača ili kartice, a potpis ima istu pravnu snagu kao svojeručni."))
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
