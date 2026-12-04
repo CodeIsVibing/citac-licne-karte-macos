@@ -190,7 +190,9 @@ final class CardMonitor: ObservableObject {
     private func loadCertificatesAndPIN(for id: UUID) async {
         var needCerts = true, needPIN = true
         for attempt in 0..<5 where needCerts || needPIN {
-            if attempt > 0 { try? await Task.sleep(for: .seconds(1.5)) }
+            // A pause before each try, the first one too: the card driver waits for the card at insertion
+            // and gets it only between the app's sessions
+            try? await Task.sleep(for: .seconds(attempt == 0 ? 1 : 1.5))
             guard current?.id == id else { return }
             if needPIN, let t = try? await withCard({ try await $0.pinTriesLeft() }) {
                 pinTries = t; needPIN = false

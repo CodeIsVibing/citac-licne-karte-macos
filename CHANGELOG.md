@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.26.0 (2026-12-05)
+
+- **Evidencija članova** (ranije „Korisnici“): na vrhu ekrana je kartica iz čitača, sa fotografijom, imenom i podatkom da li je osoba član. Dok je ekran otvoren, dolazak člana se beleži sam čim se kartica očita, a nova osoba se upisuje dugmetom „Upiši člana“. Upisan ili zabeležen član se odmah označi u tabeli. Dugme sa ekrana kartice je premešteno ovde.
+- **Obrasci za firme:** pun naziv u bočnoj traci (ranije „Obrasci“).
+- **Prijava u pregledaču posle ubacivanja kartice:** drajver za karticu je odustajao posle 8 sekundi ako je aplikacija u tom trenutku čitala karticu, pa starija lična karta nije bila vidljiva u Safari-ju, Chrome-u, Brave-u i Acrobat-u dok se ne izvadi i ponovo ubaci. Drajver sada čeka do 25 sekundi, a aplikacija posle čitanja pravi pauzu da drajver dobije karticu.
+
 ## v2.25.0 (2026-12-04)
 
 - **Evidencija korisnika (paket Poslovni):** za teretane, klubove i biblioteke. Posle očitavanja lične karte dugme „Unesi korisnika“ upisuje osobu ili beleži novi dolazak, a aplikacija odmah kaže da li je korisnik nov ili postojeći (od kada je upisan, broj dolazaka, poslednji dolazak). Ekran „Korisnici“ prikazuje sve korisnike sa fotografijama, pretragom po imenu, prezimenu, mestu i ostalim podacima, filterima po polu i periodu dolaska, statistikom (ukupno, novi ovog meseca, dolasci danas i ove nedelje, muškarci i žene, prosečne godine) i grafikonima dolazaka i starosnih grupa. JMBG se ne čuva; korisnik se prepoznaje po otisku JMBG-a.

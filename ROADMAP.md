@@ -79,11 +79,11 @@ Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikaci
 
 ## Sledeće funkcije
 
-### Evidencija korisnika: urađeno u v2.25.0 (ekran „Korisnici“, paket Poslovni)
+### Evidencija članova: urađeno u v2.25.0, dorađeno u v2.26.0 (paket Poslovni)
 
 Za teretane, klubove i biblioteke: posle očitavanja dugme „Unesi korisnika“, aplikacija prepoznaje novog i postojećeg korisnika, beleži dolaske i prikazuje tabelu sa slikama, pretragom, filterima i statistikom. JMBG se ne čuva, korisnik se prepoznaje po njegovom otisku (SHA-256).
 
-- **TODO:** kada se evidencija i obrasci dorade, promeniti naziv „Obrasci“ (u grupi „Za firme“ više nisu samo obrasci).
+- Nazivi promenjeni u v2.26.0: „Korisnici“ u „Evidencija članova“, „Obrasci“ u „Obrasci za firme“. Dolazak postojećeg člana se beleži sam dok je ekran otvoren; nova osoba samo klikom (pristanak).
 
 ### Usluge za firme: urađeno u v2.23.0 (ekran „Obrasci“, paket Poslovni)
 

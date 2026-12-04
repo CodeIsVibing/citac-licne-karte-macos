@@ -43,7 +43,7 @@ final class License: ObservableObject {
             case .export: "Izvoz u Excel"
             case .forms: "Obrasci za firme"
             case .autoType: "Upiši u formu (⌃⌥V)"
-            case .members: "Evidencija korisnika"
+            case .members: "Evidencija članova"
             }
         }
     }

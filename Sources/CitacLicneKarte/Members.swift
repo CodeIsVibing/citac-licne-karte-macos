@@ -4,7 +4,7 @@ import CryptoKit
 
 // MARK: - Model and storage
 
-/// A person entered with "Unesi korisnika" (gyms, clubs, libraries). The JMBG itself is never stored:
+/// A person entered with "Upiši člana" (gyms, clubs, libraries). The JMBG itself is never stored:
 /// a hash of it recognizes the same person on the next visit.
 struct Member: Codable, Identifiable, Hashable {
     var id = UUID()
@@ -151,37 +151,77 @@ final class MemberStore: ObservableObject {
     private static let decoder: JSONDecoder = { let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601; return d }()
 }
 
-// MARK: - Button on the card screen
+// MARK: - Card in the reader
 
-/// "Unesi korisnika" under the card's actions: says at once whether the person is already known.
-struct MemberBar: View {
-    let doc: CardDocument
+/// Top of "Evidencija članova": the card in the reader, whether the person is a member, one button.
+/// A member's visit is recorded by itself when the card is read while this screen is open;
+/// a new person is entered only with the button (entering needs their consent).
+struct ReaderMember: View {
     @ObservedObject private var store = MemberStore.shared
     @EnvironmentObject var monitor: CardMonitor
+    @Binding var selection: Member.ID?
     @State private var result: String?
 
     var body: some View {
-        let known = store.find(doc)
-        HStack(spacing: 10) {
-            Button { enter() } label: { Label(t("Unesi korisnika"), systemImage: "person.crop.circle.badge.plus") }
-                .buttonStyle(SoftButtonStyle(prominent: known == nil)).fixedSize()
-                .help(t("Upisuje osobu u evidenciju korisnika. Za postojećeg korisnika upisuje dolazak."))
-            Text(t(result ?? (known.map { "Postojeći korisnik od \(ContractText.date($0.created)) · dolazaka: \($0.visitCount) · poslednji \(Self.when($0.lastVisit))" }
-                              ?? "Nov korisnik: još nije u evidenciji.")))
-                .font(.callout).foregroundStyle(known == nil ? Color.brand : .secondary)
-            Spacer(minLength: 0)
-            Button(t("Evidencija")) { monitor.route = .members }.buttonStyle(.plain).foregroundStyle(Color.brand).font(.callout)
-                .help(t("Otvara tabelu svih korisnika sa pretragom i statistikom."))
+        Panel {
+            HStack(spacing: 14) {
+                if let doc = monitor.current, doc.kind != .vehicle { card(doc) } else { empty }
+            }
+            .padding(14)
         }
-        .onChangeOf(doc.id) { _, _ in result = nil }
+        .onChangeOf(monitor.current?.id) { _, _ in
+            result = nil
+            // A new read while this screen is open: a known member's visit is recorded at once
+            if let doc = monitor.current, doc.kind != .vehicle, store.find(doc) != nil { enter(doc) }
+        }
     }
 
-    private func enter() {
+    private var empty: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "person.text.rectangle").font(.title2).foregroundStyle(.secondary).frame(width: 48)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(t(isReading ? "Čitam karticu…" : "Ubacite ličnu kartu")).font(.headline)
+                Text(t("Dolazak člana se beleži sam čim se kartica očita. Novu osobu upisujete dugmetom."))
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+    }
+
+    private func card(_ doc: CardDocument) -> some View {
+        let known = store.find(doc)
+        return Group {
+            Group {
+                if let p = doc.photo, let img = NSImage(data: p) { Image(nsImage: img).resizable().aspectRatio(contentMode: .fill) }
+                else { Image(systemName: "person.fill").font(.title).foregroundStyle(.tertiary).frame(maxWidth: .infinity, maxHeight: .infinity) }
+            }
+            .frame(width: 48, height: 64).clipShape(RoundedRectangle(cornerRadius: 6))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(t(inReader ? "Kartica u čitaču" : "Poslednja očitana kartica")).font(.caption).foregroundStyle(.secondary)
+                Text(t(doc.fullName)).font(.headline)
+                Text(t(result ?? (known.map { "Član od \(ContractText.date($0.created)) · dolazaka: \($0.visitCount) · poslednji \(ReaderMember.when($0.lastVisit))" }
+                                  ?? "Nova osoba: još nije član.")))
+                    .font(.callout).foregroundStyle(known == nil && result == nil ? Color.brand : .secondary)
+            }
+            Spacer()
+            Button { enter(doc) } label: {
+                Label(t(known == nil ? "Upiši člana" : "Zabeleži dolazak"), systemImage: known == nil ? "person.crop.circle.badge.plus" : "checkmark.circle")
+            }
+            .buttonStyle(SoftButtonStyle(prominent: known == nil)).fixedSize()
+            .help(t(known == nil ? "Upisuje osobu u evidenciju članova, sa prvim dolaskom." : "Beleži dolazak ovog člana. Dva dolaska u roku od pola sata računaju se kao jedan."))
+        }
+    }
+
+    private var inReader: Bool { if case .read = monitor.state { true } else { false } }
+    private var isReading: Bool { if case .reading = monitor.state { true } else { false } }
+
+    private func enter(_ doc: CardDocument) {
         let (m, outcome) = store.register(doc)
+        selection = m.id
         result = switch outcome {
-        case .new: "Upisan nov korisnik: \(m.fullName)."
-        case .visit: "Upisan dolazak br. \(m.visitCount) za \(m.fullName)."
-        case .alreadyToday: "\(m.fullName) je već upisan pre manje od pola sata."
+        case .new: "Upisan nov član: \(m.fullName)."
+        case .visit: "Zabeležen dolazak br. \(m.visitCount)."
+        case .alreadyToday: "Dolazak je već zabeležen pre manje od pola sata."
         }
     }
 
@@ -222,14 +262,12 @@ struct MembersView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(t("Evidencija korisnika")).font(.system(size: 26, weight: .semibold)).tracking(-0.3)
-                    Text(t("Korisnici se upisuju dugmetom „Unesi korisnika“ na ekranu kartice; svaki sledeći put se upisuje dolazak. Podaci se čuvaju samo na ovom Mac-u, a JMBG se ne čuva."))
+                    Text(t("Evidencija članova")).font(.system(size: 26, weight: .semibold)).tracking(-0.3)
+                    Text(t("Za teretane, klubove i biblioteke. Novu osobu upišite jednim klikom, a svaki sledeći put dolazak se beleži sam čim se kartica očita. Podaci se čuvaju samo na ovom Mac-u, a JMBG se ne čuva."))
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
-                if store.members.isEmpty {
-                    Prompt(symbol: "person.2", tint: Color.brand, title: "Još nema korisnika",
-                           text: "Ubacite ličnu kartu i na ekranu kartice kliknite „Unesi korisnika“.", action: nil, secondary: nil)
-                } else {
+                ReaderMember(selection: $selection)
+                if !store.members.isEmpty {
                     stats
                     charts
                     filters
@@ -239,7 +277,7 @@ struct MembersView: View {
             }
             .padding(28).frame(maxWidth: 1000, alignment: .leading).frame(maxWidth: .infinity)
         }
-        .confirmationDialog(t("Obrisati korisnika iz evidencije?"), isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } })) {
+        .confirmationDialog(t("Obrisati člana iz evidencije?"), isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } })) {
             Button(t("Obriši"), role: .destructive) { if let m = confirmDelete { store.delete(m); selection = nil } }
         } message: {
             Text(t("Brišu se podaci, fotografija i svi dolasci ove osobe. Ovo ne može da se vrati."))
@@ -254,7 +292,7 @@ struct MembersView: View {
         let ages = all.map(\.age).filter { $0 >= 0 }
         let men = all.filter { $0.gender == "Muški" }.count, women = all.filter { $0.gender == "Ženski" }.count
         return LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
-            tile("\(all.count)", "korisnika ukupno")
+            tile("\(all.count)", "članova ukupno")
             tile("\(all.filter { cal.isDate($0.created, equalTo: now, toGranularity: .month) }.count)", "novih ovog meseca")
             tile("\(visits.filter { cal.isDateInToday($0) }.count)", "dolazaka danas")
             tile("\(visits.filter { cal.isDate($0, equalTo: now, toGranularity: .weekOfYear) }.count)", "dolazaka ove nedelje")
@@ -286,7 +324,7 @@ struct MembersView: View {
         let ages: [Bin] = groups.map { g in Bin(id: g.0, label: g.0, count: store.members.filter { g.1.contains($0.age) }.count) }
         return HStack(alignment: .top, spacing: 16) {
             dayChart(days)
-            chart("Korisnici po starosti", ages, labelEvery: 1).frame(maxWidth: 340)
+            chart("Članovi po starosti", ages, labelEvery: 1).frame(maxWidth: 340)
         }
     }
 
@@ -366,7 +404,7 @@ struct MembersView: View {
         .frame(height: 340)
         .contextMenu(forSelectionType: Member.ID.self) { ids in
             if let id = ids.first, let m = store.members.first(where: { $0.id == id }) {
-                Button(t("Obriši korisnika…"), role: .destructive) { confirmDelete = m }
+                Button(t("Obriši člana…"), role: .destructive) { confirmDelete = m }
             }
         }
     }
@@ -390,10 +428,10 @@ struct MembersView: View {
                 Text(t(m.fullName)).font(.title3.weight(.semibold))
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 4) {
                     row("Pol", m.gender); row("Datum rođenja", m.birthDate); row("Mesto rođenja", m.birthPlace)
-                    row("Prebivalište", m.address); row("Upisan", MemberBar.when(m.created))
+                    row("Prebivalište", m.address); row("Upisan", ReaderMember.when(m.created))
                 }
                 .font(.callout)
-                Button(t("Obriši korisnika…"), role: .destructive) { confirmDelete = m }
+                Button(t("Obriši člana…"), role: .destructive) { confirmDelete = m }
                     .buttonStyle(.plain).foregroundStyle(.red).font(.callout).padding(.top, 4)
                     .help(t("Briše podatke, fotografiju i dolaske ove osobe sa ovog Mac-a."))
             }
@@ -402,7 +440,7 @@ struct MembersView: View {
                 Text(t("Svi dolasci (\(m.visitCount))")).font(.headline)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 2) {
-                        ForEach(m.visits.reversed(), id: \.self) { d in Text(MemberBar.when(d)).font(.callout.monospacedDigit()) }
+                        ForEach(m.visits.reversed(), id: \.self) { d in Text(ReaderMember.when(d)).font(.callout.monospacedDigit()) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }

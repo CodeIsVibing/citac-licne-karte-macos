@@ -142,7 +142,9 @@ final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriverDelegate 
 final class Token: TKSmartCardToken, TKTokenDelegate {
     init(smartCard: TKSmartCard, aid: Data?, driver: TKSmartCardTokenDriver) throws {
         log.notice("createToken: waiting for the card session")
-        let ids = try CardEdge.inSession(smartCard, timeout: 8) {
+        // The app reads the same card right after insertion (older cards take ~4 s plus the
+        // certificate read); 8 s was too short and the card then had no token until reinserted.
+        let ids = try CardEdge.inSession(smartCard, timeout: 25) {
             log.notice("createToken: session begun, reading certificates")
             return try CardEdge.identities(smartCard)
         }

@@ -49,11 +49,11 @@ struct RootView: View {
                 section("Za firme")
                 SidebarRow(route: .guest, selection: $monitor.route, locked: !license.allows(.guest)) { Label(t("Prijava gosta"), systemImage: "bed.double") }
                     .help(t("Podaci gosta poređani kao u eTurista, za prepisivanje jednim klikom po polju."))
-                SidebarRow(route: .members, selection: $monitor.route, locked: !license.allows(.members)) { Label(t("Korisnici"), systemImage: "person.2") }
-                    .help(t("Evidencija korisnika (teretane, klubovi, biblioteke): dolasci, fotografije, pretraga i statistika."))
+                SidebarRow(route: .members, selection: $monitor.route, locked: !license.allows(.members)) { Label(t("Evidencija članova"), systemImage: "person.2") }
+                    .help(t("Članovi teretana, klubova i biblioteka: upis karticom, dolasci, fotografije, pretraga i statistika."))
                 SidebarRow(route: .autoType, selection: $monitor.route, locked: !license.allows(.autoType)) { Label(t("Upiši u formu"), systemImage: "keyboard") }
                     .help(t("Prečica ⌃⌥V kuca podatke sa kartice u bilo koji formular, polje po polje."))
-                SidebarRow(route: .forms, selection: $monitor.route, locked: !license.allows(.forms)) { Label(t("Obrasci"), systemImage: "list.clipboard") }
+                SidebarRow(route: .forms, selection: $monitor.route, locked: !license.allows(.forms)) { Label(t("Obrasci za firme"), systemImage: "list.clipboard") }
                     .help(t("Identifikacija stranke, otkupni list, pristupnica, prijava za auto školu, sezonski i povremeni poslovi, komisiona prodaja vozila."))
 
                 if !monitor.history.isEmpty {
@@ -438,7 +438,6 @@ struct DocumentView: View {
                 header
                 VStack(alignment: .leading, spacing: 10) {
                     actions
-                    if !fromHistory && doc.kind != .vehicle && License.shared.allows(.members) { MemberBar(doc: doc) }
                     if !fromHistory && License.shared.allows(.autoPrint) {
                         Toggle(t("Štampaj odmah po čitanju kartice"), isOn: $autoPrint)
                             .toggleStyle(.checkbox).foregroundStyle(.secondary)
