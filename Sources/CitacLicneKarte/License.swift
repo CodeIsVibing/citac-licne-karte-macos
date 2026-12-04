@@ -21,7 +21,7 @@ final class License: ObservableObject {
 
     enum Feature {
         case sign, verify, contracts, pin, reminder, ePorezi          // Lični
-        case batchSign, guest, autoPrint, history, export              // Poslovni
+        case batchSign, guest, autoPrint, history, export, forms       // Poslovni
         var package: Package {
             switch self {
             case .sign, .verify, .contracts, .pin, .reminder, .ePorezi: .licni
@@ -41,6 +41,7 @@ final class License: ObservableObject {
             case .autoPrint: "Štampa odmah po čitanju kartice"
             case .history: "Lista očitanih"
             case .export: "Izvoz u Excel"
+            case .forms: "Obrasci za firme"
             }
         }
     }
@@ -70,15 +71,27 @@ final class License: ObservableObject {
         guard let token else { return local }
         return min(local, Date(timeIntervalSince1970: token.trialStart))
     }
+    /// Never earlier than the last server answer: turning the clock back does not extend the trial or a package.
+    var now: Date { max(Date(), token.map { Date(timeIntervalSince1970: $0.issued) } ?? .distantPast) }
     var trialDaysLeft: Int {
-        let used = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: trialStart), to: Calendar.current.startOfDay(for: Date())).day ?? 0
+        let used = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: trialStart), to: Calendar.current.startOfDay(for: now)).day ?? 0
         return max(0, Self.trialDays - used)
     }
-    var inTrial: Bool { trialDaysLeft > 0 }
+    /// The server keeps the trial start per Mac, so reinstalling or deleting the preferences does not
+    /// start a new trial. Without any server answer the trial runs only `offlineGraceDays` from the first launch.
+    /// ponytail: grace is local, so a Mac that never reaches the server could reset it by deleting preferences; acceptable for 2 days.
+    static let offlineGraceDays = 2
+    var inTrial: Bool {
+        guard token != nil else {
+            let used = Calendar.current.dateComponents([.day], from: trialStart, to: Date()).day ?? 0
+            return used < Self.offlineGraceDays
+        }
+        return trialDaysLeft > 0
+    }
 
     var package: Package? {
         guard let t = token, t.mac == Self.macID, let p = t.pkg.flatMap(Package.init), let u = t.until,
-              Date(timeIntervalSince1970: u) > Date() else { return nil }
+              Date(timeIntervalSince1970: u) > now else { return nil }
         return p
     }
     var validUntil: Date? { package == nil ? nil : token?.until.map { Date(timeIntervalSince1970: $0) } }
@@ -93,6 +106,7 @@ final class License: ObservableObject {
     /// One line for the sidebar.
     var status: String {
         if let p = package { return "Paket \(p.title)" }
+        if token == nil && !inTrial { return "Proba čeka internet vezu" }
         if inTrial { return "Proba: još \(trialDaysLeft) \(trialDaysLeft == 1 ? "dan" : "dana")" }
         return "Besplatna verzija"
     }
@@ -121,6 +135,12 @@ final class License: ObservableObject {
         set(try await call("odjavi", key: token?.key))
     }
 
+    /// Tells the server this Mac removed the app: the key is freed for another Mac and we get an email.
+    /// The trial start stays on the server, so reinstalling does not start a new trial.
+    func reportRemoval() async throws {
+        _ = try await call("obrisi", key: token?.key)
+    }
+
     private func set(_ t: Token?) {
         guard let t else { return }
         token = t
@@ -138,6 +158,7 @@ final class License: ObservableObject {
         do { (data, _) = try await URLSession.shared.data(for: req) }
         catch { throw AppError("Server nije dostupan. Proverite internet vezu i pokušajte ponovo.") }
         let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        if action == "obrisi", obj?["ok"] as? Bool == true { return nil }
         guard obj?["ok"] as? Bool == true, let raw = obj?["token"] as? String else {
             throw AppError(obj?["error"] as? String ?? "Server nije prihvatio zahtev.")
         }
@@ -176,11 +197,20 @@ final class License: ObservableObject {
 struct LockedView: View {
     let feature: License.Feature
     @EnvironmentObject var monitor: CardMonitor
+    @ObservedObject private var license = License.shared
     var body: some View {
+        if license.token == nil {
+            // Never reached the server: the trial is there, it only needs one check
+            Prompt(symbol: "wifi.exclamationmark", tint: Color.brand, title: feature.title,
+                   text: "Proba od 30 dana sa svim funkcijama počinje čim se aplikacija jednom poveže na internet. Proverite vezu i kliknite „Proveri ponovo“.",
+                   action: ("Proveri ponovo", { Task { await License.shared.refresh(force: true) } }),
+                   secondary: ("Unesi licencni ključ", { monitor.route = .license }))
+        } else {
         Prompt(symbol: "lock", tint: Color.brand, title: feature.title,
                text: "Probni period je istekao. Ova funkcija je u paketu \(feature.package.title). Čitanje, štampa i PDF ostaju besplatni.",
                action: ("Unesi licencni ključ", { monitor.route = .license }),
                secondary: ("Pogledaj pakete", { NSWorkspace.shared.open(License.packagesURL) }))
+        }
     }
 }
 
@@ -259,6 +289,7 @@ struct LicenseView: View {
             return "Ključ \(license.key ?? "") važi do \(ContractText.date(u)) Pretplata se obnavlja svake godine."
         }
         if license.inTrial { return "Sve funkcije su uključene do \(ContractText.date(Calendar.current.date(byAdding: .day, value: license.trialDaysLeft, to: Date())!)) Posle toga ostaje besplatna verzija, bez gubitka podataka." }
+        if license.token == nil { return "Proba od 30 dana počinje čim se aplikacija jednom poveže na internet. Do tada rade čitanje, prikaz, štampa, PDF i kopiranje." }
         return "Rade čitanje, prikaz, štampa, PDF i kopiranje. Za ostale funkcije unesite ključ."
     }
 
@@ -270,7 +301,7 @@ struct LicenseView: View {
                 Divider()
                 ForEach([License.Feature.sign, .verify, .contracts, .pin, .reminder, .ePorezi], id: \.title) { f in row(f.title, "Lični") }
                 Divider()
-                ForEach([License.Feature.batchSign, .guest, .autoPrint, .history, .export], id: \.title) { f in row(f.title, "Poslovni") }
+                ForEach([License.Feature.batchSign, .guest, .autoPrint, .history, .export, .forms], id: \.title) { f in row(f.title, "Poslovni") }
             }
             .font(.callout)
             Text(t("Lični: 1.990 din godišnje, jedan Mac. Poslovni: 5.990 din godišnje po Mac-u, sa popustom od 10% za 3 Mac-a, 20% za 5 i 30% za 10 i više."))

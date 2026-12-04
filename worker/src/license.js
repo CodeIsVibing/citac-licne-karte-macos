@@ -77,6 +77,7 @@ export async function handleLicense(req, env, path) {
     await env.LICENSES.put("key:" + key, JSON.stringify(lic));
     return json({ ok: true, token: await token(env, m.mac, key, info) });
   }
+  if (path === "/licenca/obrisi") return removed(env, m.mac, key, lic, info);
   if (path === "/licenca/odjavi") {
     if (lic && lic.mac === m.mac) {
       delete lic.mac;
@@ -85,6 +86,42 @@ export async function handleLicense(req, env, path) {
     return json({ ok: true, token: await token(env, m.mac, null, info) });
   }
   return new Response("Not found", { status: 404 });
+}
+
+// The app was removed from a Mac (Podešavanja > Ukloni aplikaciju). Frees the key bound to it,
+// marks the Mac as removed and emails us. The trial start ("first") stays, so a reinstall gets no new trial.
+async function removed(env, mac, key, lic, info) {
+  const seen = (await env.LICENSES.get("mac:" + mac, "json")) || { first: Date.now() };
+  let freed = null;
+  if (lic && lic.mac === mac) {
+    delete lic.mac;
+    await env.LICENSES.put("key:" + key, JSON.stringify(lic));
+    freed = lic;
+  }
+  const rec = { ...seen, last: Date.now(), removed: Date.now(), key: "", pkg: "",
+                version: short(info.version) || seen.version || "", os: short(info.os) || seen.os || "", model: short(info.model) || seen.model || "" };
+  await env.LICENSES.put("mac:" + mac, JSON.stringify(rec), { metadata: rec });
+  const when = (t) => new Date(t).toLocaleString("sr-Latn-RS", { timeZone: "Europe/Belgrade", dateStyle: "long", timeStyle: "short" });
+  const rows = [
+    ["Oznaka Mac-a", mac.slice(0, 8)],
+    ["Mac", rec.model || "-"],
+    ["macOS", rec.os || "-"],
+    ["Verzija aplikacije", rec.version || "-"],
+    ["Prvo pokretanje", when(rec.first)],
+    ["Uklonjena", when(rec.removed)],
+    ["Licenca", freed ? `${key} (paket ${PACKAGES[freed.pkg]?.name || freed.pkg}), oslobođena` : "nije bila aktivirana"],
+    ["Vlasnik licence", freed ? (freed.email || "email nije upisan") : "-"],
+  ];
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  try {
+    await env.sendMail({
+      subject: `${env.APP} · Aplikacija uklonjena sa Mac-a ${mac.slice(0, 8)}`,
+      plain: ["APLIKACIJA UKLONJENA", "", ...rows.map(([k, v]) => `${k}: ${v}`)].join("\n"),
+      html: `<p style="font:600 16px system-ui">Aplikacija uklonjena</p><table style="font:14px system-ui;border-collapse:collapse">${
+        rows.map(([k, v]) => `<tr><td style="color:#666;padding:3px 14px 3px 0">${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table>`,
+    });
+  } catch { /* the removal itself is recorded; a failed email must not block it */ }
+  return json({ ok: true });
 }
 
 // Every Mac that started the app: trial start, last seen, model, macOS, version, package. Needs ADMIN_KEY.
@@ -99,7 +136,7 @@ async function devices(req, env) {
       const m = k.metadata || {};
       const day = (t) => t ? new Date(t).toISOString().slice(0, 10) : "";
       rows.push({ mac: k.name.slice(4, 12), first: day(m.first), last: day(m.last), model: m.model || "", os: m.os || "",
-                  version: m.version || "", pkg: m.pkg || "",
+                  version: m.version || "", pkg: m.pkg || "", removed: day(m.removed),
                   trial: m.pkg ? "paket" : (Date.now() - (m.first || 0) < 30 * DAY ? "u toku" : "istekla") });
     }
     cursor = page.list_complete ? null : page.cursor;

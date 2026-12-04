@@ -8,9 +8,11 @@ import SwiftUI
 struct ContractTemplate: Identifiable {
     enum Kind { case person, vehicle }
     struct Role { let key: String; let title: String; var kind: Kind = .person; var signs = true }
-    enum InputKind { case text, longText, amount, date }
-    struct Input { let key: String; let label: String; var placeholder = ""; let kind: InputKind; var optional = false }
-    enum Block { case title(String), intro(String), article(String), para(String), center(String) }
+    enum InputKind: Equatable { case text, longText, amount, date, choice([String]) }
+    /// `remember`: kept for the next document (the firm's name, the clerk), per template.
+    struct Input { let key: String; let label: String; var placeholder = ""; let kind: InputKind; var optional = false; var remember = false }
+    /// `field`: "label: value" row of a form; `photo`: the face photo from the card.
+    enum Block { case title(String), intro(String), article(String), para(String), center(String), field(String, String), photo(Data?) }
 
     let id: String
     let title: String
@@ -20,11 +22,15 @@ struct ContractTemplate: Identifiable {
     let inputs: [Input]
     let copies: Int
     var note: String? = nil
+    /// Forms for firms (Poslovni package), shown under "Obrasci za firme" instead of "Ugovori".
+    var business = false
+    /// A signer who is not read from a card (the firm's clerk), with the name from this input.
+    var staff: (title: String, input: String)? = nil
     let body: @MainActor (ContractDraft) -> [Block]
 
     var hasAmount: Bool { inputs.contains { $0.kind == .amount } }
     /// Contracts between two parties, where a party can be a company represented by the person whose card is read.
-    var allowsCompany: Bool { !["receipt", "poa", "drive", "travel"].contains(id) }
+    var allowsCompany: Bool { !["receipt", "poa", "drive", "travel", "aml", "buyback", "member", "school", "seasonal"].contains(id) }
 }
 
 /// A company as a contract party; the card read for the role is its representative's.
@@ -46,6 +52,8 @@ extension ContractTemplate {
     static let all: [ContractTemplate] = [vehicleSale, goodsSale, flatLease, loan, powerOfAttorney,
                                           receipt, deposit, gift, vehicleAuthorization, flatHandover,
                                           workContract, officeLease, vehicleRental, childTravel]
+    /// "Obrasci za firme" (Poslovni).
+    static let business: [ContractTemplate] = [aml, buyback, membership, drivingSchool, seasonal, temporaryWork, consignment]
 
     @MainActor static func closing(_ d: ContractDraft, copies: Int) -> [Block] {
         [.article("Član \(d.articleCount + 1)."),
@@ -54,6 +62,184 @@ extension ContractTemplate {
          .para("Ugovor je sačinjen u \(copies) (\(ContractText.words(copies, feminine: false))) istovetna primerka, od kojih svaka ugovorna strana zadržava po jedan\(copies > 2 ? ", a jedan je za nadležni organ" : "")."),
         ]
     }
+
+    // MARK: Forms for firms
+
+    static let aml = ContractTemplate(
+        id: "aml", title: "Identifikacija stranke", symbol: "person.badge.shield.checkmark",
+        summary: "Za menjačnice, agencije, računovođe i druge obveznike zakona o pranju novca: podaci, fotografija, datum i vreme.",
+        roles: [Role(key: "client", title: "Stranka")],
+        inputs: [Input(key: "firm", label: "Obveznik", placeholder: "npr. Menjačnica Primer, Beograd", kind: .text, remember: true),
+                 Input(key: "staff", label: "Identifikaciju vrši", placeholder: "ime i prezime zaposlenog", kind: .text, remember: true),
+                 Input(key: "purpose", label: "Svrha poslovnog odnosa ili transakcije", placeholder: "npr. kupovina deviza", kind: .text, optional: true),
+                 Input(key: "pep", label: "Stranka je funkcioner", kind: .choice(["Ne", "Da"]))],
+        copies: 1,
+        note: "Obrazac se čuva najmanje 10 godina od okončanja poslovnog odnosa ili izvršene transakcije. Za stranku koja je funkcioner zakon traži i podatke o poreklu imovine i saglasnost rukovodioca.",
+        business: true, staff: ("Identifikaciju izvršio", "staff"),
+        body: { d in
+            var b: [Block] = [.title("PODACI O IDENTIFIKACIJI STRANKE"),
+                              .center("prema Zakonu o sprečavanju pranja novca i finansiranja terorizma"),
+                              .field("Obveznik", d.text("firm")), .photo(d.parties["client"]?.photo)]
+            b += d.personFields("client", ["Prezime", "Ime", "Ime jednog roditelja", "JMBG", "Datum rođenja", "Mesto rođenja",
+                                           "Prebivalište", "Državljanstvo", "Lični dokument", "Broj dokumenta", "Dokument izdaje",
+                                           "Datum izdavanja", "Važi do"])
+            b += [.field("Način identifikacije", "uvid u lični dokument u prisustvu stranke i očitavanje čipa dokumenta"),
+                  .field("Datum i vreme", d.readTime("client")),
+                  .field("Identifikaciju izvršio", d.text("staff"))]
+            if !d.text("purpose").isEmpty { b.append(.field("Svrha i namena", d.text("purpose"))) }
+            b.append(.para(""))
+            b.append(.para(d.text("pep") == "Da"
+                ? "Stranka izjavljuje da je funkcioner, član uže porodice funkcionera ili bliži saradnik funkcionera."
+                : "Stranka izjavljuje da nije funkcioner, član uže porodice funkcionera ni bliži saradnik funkcionera."))
+            b.append(.para("Ovaj dokument je očitani izvod ličnog dokumenta stranke. Stranka potpisom potvrđuje da su podaci tačni."))
+            return b
+        })
+
+    static let buyback = ContractTemplate(
+        id: "buyback", title: "Otkupni list", symbol: "scalemass",
+        summary: "Otkup zlata, sekundarnih sirovina i polovne robe: podaci prodavca, roba i iznos.",
+        roles: [Role(key: "seller", title: "Prodavac")],
+        inputs: [Input(key: "firm", label: "Otkupljivač", placeholder: "npr. Zlatara Primer, Novi Sad", kind: .text, remember: true),
+                 Input(key: "number", label: "Broj otkupnog lista", placeholder: "npr. 125/2026", kind: .text, optional: true),
+                 Input(key: "items", label: "Roba", placeholder: "npr. zlatni lančić, 585, 12,4 g", kind: .longText),
+                 Input(key: "price", label: "Iznos", placeholder: "npr. 45000", kind: .amount),
+                 Input(key: "payment", label: "Isplata", kind: .choice(["Gotovina", "Na račun"])),
+                 Input(key: "account", label: "Račun prodavca", placeholder: "samo za isplatu na račun", kind: .text, optional: true),
+                 Input(key: "staff", label: "Otkup vrši", placeholder: "ime i prezime zaposlenog", kind: .text, remember: true)],
+        copies: 2, business: true, staff: ("Otkupljivač", "staff"),
+        body: { d in
+            let number = d.text("number").isEmpty ? "" : " br. \(d.text("number"))"
+            var b: [Block] = [.title("OTKUPNI LIST\(number)"), .field("Otkupljivač", d.text("firm")), .field("Datum i vreme", d.readTime("seller")),
+                              .article("Prodavac")]
+            b += d.personFields("seller", ["Ime i prezime", "JMBG", "Prebivalište", "Lični dokument", "Broj dokumenta", "Dokument izdaje"])
+            b += [.article("Otkupljena roba"), .para(d.text("items")), .field("Iznos", d.amount("price"))]
+            let cash = d.text("payment") != "Na račun"
+            b.append(.field("Isplata", cash ? "u gotovini" : "na račun \(d.text("account").isEmpty ? "____________________" : d.text("account"))"))
+            b.append(.para(""))
+            b.append(.para("Prodavac izjavljuje da je vlasnik robe, da roba nije pribavljena krivičnim delom i da na njoj ne postoje prava trećih lica. "
+                + (cash ? "Prodavac potpisom potvrđuje da je iznos primio u celosti." : "Otkupljivač uplaćuje iznos na račun prodavca u roku od 3 dana.")))
+            return b
+        })
+
+    static let membership = ContractTemplate(
+        id: "member", title: "Pristupnica", symbol: "person.2",
+        summary: "Teretane, sportski klubovi, udruženja i biblioteke: podaci člana i saglasnost za obradu podataka.",
+        roles: [Role(key: "member", title: "Član")],
+        inputs: [Input(key: "org", label: "Klub ili udruženje", placeholder: "npr. Sportski klub Primer", kind: .text, remember: true),
+                 Input(key: "kind", label: "Vrsta članstva", placeholder: "npr. mesečna članarina", kind: .text, optional: true),
+                 Input(key: "phone", label: "Telefon", placeholder: "npr. 064 123 4567", kind: .text, optional: true),
+                 Input(key: "email", label: "Email", placeholder: "npr. ime@primer.rs", kind: .text, optional: true)],
+        copies: 1,
+        note: "Pristupnica namerno nema JMBG ni broj lične karte: za vođenje članstva nisu potrebni, a zakon dozvoljava samo podatke neophodne za svrhu obrade.",
+        business: true,
+        body: { d in
+            var b: [Block] = [.title("PRISTUPNICA"), .center(d.text("org")), .photo(d.parties["member"]?.photo)]
+            b += d.personFields("member", ["Ime i prezime", "Datum rođenja", "Prebivalište"])
+            b += [.field("Telefon", d.text("phone")), .field("Email", d.text("email"))]
+            if !d.text("kind").isEmpty { b.append(.field("Vrsta članstva", d.text("kind"))) }
+            b.append(.field("Datum pristupanja", ContractText.date(d.date)))
+            b.append(.para(""))
+            b.append(.para("Pristupam u članstvo: \(d.text("org")). Obavezujem se da poštujem pravila i redovno izmirujem članarinu."))
+            b.append(.article("Saglasnost za obradu podataka o ličnosti"))
+            b.append(.para("Saglasan sam da \(d.text("org")), kao rukovalac, obrađuje moje podatke o ličnosti iz ove pristupnice, uključujući fotografiju, radi vođenja evidencije članova i ostvarivanja prava i obaveza iz članstva, u skladu sa Zakonom o zaštiti podataka o ličnosti. Podaci se čuvaju dok traje članstvo i ne dostavljaju se trećim licima, osim kada to zakon nalaže. Upoznat sam sa pravom na pristup, ispravku i brisanje podataka i sa pravom da saglasnost povučem u svakom trenutku."))
+            return b
+        })
+
+    static let drivingSchool = ContractTemplate(
+        id: "school", title: "Prijava kandidata za auto školu", symbol: "steeringwheel",
+        summary: "Podaci kandidata poređani kao u prijavi za osposobljavanje, sa kategorijom.",
+        roles: [Role(key: "candidate", title: "Kandidat")],
+        inputs: [Input(key: "school", label: "Auto škola", placeholder: "npr. Auto škola Primer, Beograd", kind: .text, remember: true),
+                 Input(key: "category", label: "Kategorija", placeholder: "npr. B", kind: .text),
+                 Input(key: "phone", label: "Telefon", placeholder: "npr. 064 123 4567", kind: .text),
+                 Input(key: "email", label: "Email", placeholder: "npr. ime@primer.rs", kind: .text, optional: true)],
+        copies: 1,
+        note: "Uz prijavu kandidat donosi lekarsko uverenje za vozače. Ugovor o osposobljavanju auto škola zaključuje sa kandidatom pre početka obuke.",
+        business: true,
+        body: { d in
+            var b: [Block] = [.title("PRIJAVA ZA OSPOSOBLJAVANJE KANDIDATA ZA VOZAČA"), .center(d.text("school")), .photo(d.parties["candidate"]?.photo)]
+            b += d.personFields("candidate", ["Prezime", "Ime jednog roditelja", "Ime", "JMBG", "Datum rođenja", "Mesto rođenja",
+                                              "Prebivalište", "Broj dokumenta", "Dokument izdaje"])
+            b += [.field("Telefon", d.text("phone")), .field("Email", d.text("email")), .field("Kategorija", d.text("category").uppercased()),
+                  .field("Datum prijave", ContractText.date(d.date))]
+            b.append(.para(""))
+            b.append(.para("Prijavljujem se za osposobljavanje za upravljanje motornim vozilom \(d.text("category").uppercased()) kategorije. Saglasan sam da auto škola obrađuje moje podatke o ličnosti radi osposobljavanja i prijave za polaganje vozačkog ispita."))
+            return b
+        })
+
+    static let seasonal = ContractTemplate(
+        id: "seasonal", title: "Prijava sezonskog radnika", symbol: "leaf",
+        summary: "Podaci radnika za prijavu sezonskog rada, sa poslom i periodom.",
+        roles: [Role(key: "worker", title: "Radnik")],
+        inputs: [Input(key: "employer", label: "Poslodavac", placeholder: "npr. Poljoprivredno gazdinstvo Primer", kind: .text, remember: true),
+                 Input(key: "job", label: "Posao", placeholder: "npr. berba voća", kind: .text),
+                 Input(key: "from", label: "Rad počinje", kind: .date),
+                 Input(key: "to", label: "Rad se završava", kind: .date)],
+        copies: 1,
+        note: "Sezonski rad u poljoprivredi, šumarstvu i ribarstvu poslodavac prijavljuje elektronski, pre početka rada. Za ostale kratke poslove koristite „Privremeni i povremeni poslovi“.",
+        business: true,
+        body: { d in
+            var b: [Block] = [.title("PODACI RADNIKA ZA PRIJAVU SEZONSKOG RADA"), .field("Poslodavac", d.text("employer")), .article("Radnik")]
+            b += d.personFields("worker", ["Prezime", "Ime", "JMBG", "Datum rođenja", "Prebivalište", "Broj dokumenta"])
+            b += [.article("Angažovanje"), .field("Posao", d.text("job")), .field("Period rada", "od \(d.date("from")) do \(d.date("to"))")]
+            b.append(.para(""))
+            b.append(.para("Saglasan sam da me poslodavac prijavi za sezonski rad i da u tu svrhu obradi moje podatke o ličnosti."))
+            return b
+        })
+
+    static let temporaryWork = ContractTemplate(
+        id: "temp", title: "Privremeni i povremeni poslovi", symbol: "briefcase",
+        summary: "Ugovor poslodavca i radnika za poslove do 120 radnih dana u godini.",
+        roles: [Role(key: "employer", title: "Poslodavac"), Role(key: "worker", title: "Radnik")],
+        inputs: [Input(key: "job", label: "Poslovi", placeholder: "npr. pomoć u magacinu tokom inventara", kind: .longText),
+                 Input(key: "place", label: "Mesto rada", placeholder: "npr. Beograd, Bulevar Primer 10", kind: .text),
+                 Input(key: "from", label: "Rad počinje", kind: .date),
+                 Input(key: "to", label: "Rad se završava", kind: .date),
+                 Input(key: "pay", label: "Naknada (neto)", placeholder: "npr. 60000", kind: .amount),
+                 Input(key: "per", label: "Naknada se računa", kind: .choice(["mesečno", "za ceo posao", "po danu", "po satu"]))],
+        copies: 2,
+        note: "Poslodavac prijavljuje radnika u Centralni registar obaveznog socijalnog osiguranja (CROSO) pre stupanja na rad i plaća porez i doprinose na naknadu. Ovi poslovi traju najviše 120 radnih dana u kalendarskoj godini.",
+        business: true,
+        body: { d in
+            d.articleCount = 0
+            var b: [Block] = [.title("UGOVOR O PRIVREMENIM I POVREMENIM POSLOVIMA")]
+            b += d.intro(["employer": "Poslodavac", "worker": "Radnik"])
+            b += d.article("Poslodavac angažuje Radnika na obavljanju privremenih i povremenih poslova, u skladu sa članom 197. Zakona o radu: \(d.text("job")).")
+            b += d.article("Radnik obavlja poslove u mestu rada \(d.text("place")), od \(d.date("from")) do \(d.date("to")) godine. Poslovi ne traju duže od 120 radnih dana u kalendarskoj godini.")
+            b += d.article("Radnik izjavljuje da je nezaposleno lice, zaposleno lice koje radi nepuno radno vreme ili korisnik starosne penzije.")
+            let per = d.text("per") == "za ceo posao" ? "za ceo posao" : d.text("per")
+            b += d.article("Za obavljene poslove Poslodavac isplaćuje Radniku naknadu od \(d.amount("pay")) \(per), u neto iznosu. Porez i doprinose na naknadu plaća Poslodavac. Naknada se isplaćuje na tekući račun Radnika, najkasnije 15 dana od završetka meseca u kom je posao obavljen.")
+            b += d.article("Radnik obavlja poslove savesno i poštuje propise o bezbednosti i zdravlju na radu. Poslodavac obezbeđuje uslove i sredstva za rad.")
+            b += d.article("Svaka ugovorna strana može otkazati ovaj ugovor pisanim obaveštenjem drugoj strani, uz otkazni rok od 3 dana.")
+            b += d.article("Za sve što nije uređeno ovim ugovorom primenjuju se odredbe Zakona o radu.")
+            b += d.article("Ugovor je sačinjen u 2 (dva) istovetna primerka, od kojih svaka ugovorna strana zadržava po jedan.")
+            return b
+        })
+
+    static let consignment = ContractTemplate(
+        id: "consign", title: "Komisiona prodaja vozila", symbol: "car.2",
+        summary: "Vlasnik daje vozilo auto placu na prodaju: najniža cena, provizija i rok.",
+        roles: [Role(key: "owner", title: "Komitent"), Role(key: "dealer", title: "Komisionar"),
+                Role(key: "vehicle", title: "Vozilo", kind: .vehicle, signs: false)],
+        inputs: [Input(key: "minPrice", label: "Najniža prodajna cena", placeholder: "npr. 6000", kind: .amount),
+                 Input(key: "commission", label: "Provizija", placeholder: "npr. 3% od postignute cene", kind: .text),
+                 Input(key: "until", label: "Rok za prodaju", kind: .date)],
+        copies: 2,
+        note: "Auto plac je obično firma: kod Komisionara uključite „Zastupa firmu“ i upišite podatke placa.",
+        business: true,
+        body: { d in
+            d.articleCount = 0
+            var b: [Block] = [.title("UGOVOR O KOMISIONOJ PRODAJI MOTORNOG VOZILA")]
+            b += d.intro(["owner": "Komitent", "dealer": "Komisionar"])
+            b += d.article("Komitent daje nalog Komisionaru da u svoje ime, a za račun Komitenta, proda motorno vozilo sa sledećim podacima: \(d.vehicleText).")
+            b += d.article("Komitent izjavljuje da je vlasnik vozila, da na vozilu ne postoje prava trećih lica, zaloga ni zabrana raspolaganja i da vozilo nije predmet spora.")
+            b += d.article("Komisionar ne sme prodati vozilo po ceni nižoj od \(d.amount("minPrice")) bez pisane saglasnosti Komitenta.")
+            b += d.article("Za izvršen nalog Komisionaru pripada provizija: \(d.text("commission")). Provizija se naplaćuje iz postignute cene.")
+            b += d.article("Komitent danom potpisivanja ovog ugovora predaje Komisionaru vozilo, ključeve i saobraćajnu dozvolu. Komisionar čuva vozilo pažnjom dobrog privrednika i odgovara za štetu nastalu dok je vozilo kod njega.")
+            b += d.article("Komisionar isplaćuje Komitentu postignutu cenu umanjenu za proviziju u roku od 3 dana od prodaje i predaje mu primerak kupoprodajnog ugovora.")
+            b += d.article("Ako vozilo ne bude prodato do \(d.date("until")) godine, Komisionar vraća Komitentu vozilo, ključeve i dokumentaciju, bez naknade, osim ako ugovorne strane pisano produže rok.")
+            return b + closing(d, copies: 2)
+        })
 
     static let vehicleSale = ContractTemplate(
         id: "vehicle", title: "Kupoprodaja vozila", symbol: "car.side",
@@ -375,12 +561,12 @@ final class ContractDraft: ObservableObject {
     @Published var notice: String?
     var articleCount = 0
 
-    var template: ContractTemplate? { ContractTemplate.all.first { $0.id == templateID } }
+    var template: ContractTemplate? { (ContractTemplate.all + ContractTemplate.business).first { $0.id == templateID } }
 
     /// Templates by last use on this Mac, most recent first; never used ones keep their order.
-    static var ordered: [ContractTemplate] {
+    static func ordered(business: Bool) -> [ContractTemplate] {
         let used = UserDefaults.standard.dictionary(forKey: "contractLastUsed") as? [String: Double] ?? [:]
-        return ContractTemplate.all.enumerated()
+        return (business ? ContractTemplate.business : ContractTemplate.all).enumerated()
             .sorted { (used[$0.element.id] ?? 0, -$0.offset) > (used[$1.element.id] ?? 0, -$1.offset) }
             .map(\.element)
     }
@@ -390,15 +576,22 @@ final class ContractDraft: ObservableObject {
         used[t.id] = Date().timeIntervalSince1970
         UserDefaults.standard.set(used, forKey: "contractLastUsed")
         templateID = t.id; parties = [:]; values = [:]; companies = [:]; notice = nil; place = Self.savedPlace; date = Date()
+        for i in t.inputs {
+            if i.remember, let v = UserDefaults.standard.string(forKey: Self.rememberKey(t, i)) { values[i.key] = v }
+            if case .choice(let options) = i.kind { values[i.key] = options.first }
+        }
         // End dates start ahead of today (a year for leases, less for short arrangements), never equal to the start
         let cal = Calendar.current
-        let ahead: [String: DateComponents] = ["rental": DateComponents(day: 3), "travel": DateComponents(day: 14), "work": DateComponents(month: 1)]
+        let ahead: [String: DateComponents] = ["rental": DateComponents(day: 3), "travel": DateComponents(day: 14), "work": DateComponents(month: 1),
+                                               "seasonal": DateComponents(month: 1), "temp": DateComponents(month: 1), "consign": DateComponents(month: 3)]
         dates = Dictionary(uniqueKeysWithValues: t.inputs.filter { $0.kind == .date }.map { i in
             (i.key, ["to", "until", "due"].contains(i.key)
                 ? cal.date(byAdding: ahead[t.id] ?? (i.key == "due" ? DateComponents(month: 3) : DateComponents(year: 1)), to: Date())!
                 : Date())
         })
     }
+
+    static func rememberKey(_ t: ContractTemplate, _ i: ContractTemplate.Input) -> String { "form.\(t.id).\(i.key)" }
 
     func missingRole(_ t: ContractTemplate) -> ContractTemplate.Role? { t.roles.first { parties[$0.key] == nil } }
 
@@ -454,6 +647,36 @@ final class ContractDraft: ObservableObject {
         return s
     }
 
+    /// Form rows with the data of the card read for `key`, in the order asked.
+    func personFields(_ key: String, _ labels: [String]) -> [ContractTemplate.Block] {
+        guard let d = parties[key] else { return labels.map { .field($0, "") } }
+        return labels.compactMap { label -> ContractTemplate.Block? in
+            let v: String = switch label {
+            case "Prezime": d.surname
+            case "Ime": d.givenName
+            case "Ime i prezime": d.fullName
+            case "JMBG": d.personalNumber
+            case "Mesto rođenja": d.value("Mesto rođenja, opština i država")
+            case "Prebivalište": d.value("Prebivalište", "Prebivalište i adresa stana")
+            case "Državljanstvo": d.kind == .id ? "Republika Srbija" : d.value("Državljanstvo")
+            case "Lični dokument": d.kind.rawValue
+            case "Važi do": d.expiry
+            default: d.value(label)
+            }
+            // Foreigners: the same row under its own name; empty optional rows are left out
+            if label == "JMBG" && d.kind != .id { return .field("Evidencijski broj stranca", v) }
+            if label == "Ime jednog roditelja" && v.isEmpty { return nil }
+            return .field(label, v)
+        }
+    }
+
+    /// "04.12.2026. u 14:05 časova": when the card was read, the moment of identification.
+    func readTime(_ key: String) -> String {
+        let at = parties[key]?.readAt ?? Date()
+        let f = DateFormatter(); f.dateFormat = "HH:mm"
+        return "\(ContractText.date(at)) u \(f.string(from: at)) časova"
+    }
+
     var vehicleText: String {
         guard let v = parties["vehicle"] else { return "____________________" }
         let pairs: [(String, String)] = [
@@ -493,13 +716,13 @@ final class ContractDraft: ObservableObject {
 
     /// Owner on the registration card differs from the seller: worth a look before signing.
     var ownerMismatch: String? {
-        guard let id = template?.id, ["vehicle", "drive", "rental"].contains(id), let v = parties["vehicle"],
+        guard let id = template?.id, ["vehicle", "drive", "rental", "consign"].contains(id), let v = parties["vehicle"],
               let s = parties["seller"] ?? parties["owner"] else { return nil }
         let owner = v.value("JMBG / matični broj vlasnika")
         let company = companies["seller"] ?? companies["owner"]
         guard !owner.isEmpty, owner != s.personalNumber, owner != company?.mb else { return nil }
         let name = [v.value("Ime"), v.value("Prezime ili naziv")].filter { !$0.isEmpty }.joined(separator: " ")
-        return "U saobraćajnoj je kao vlasnik upisan \(name.isEmpty ? "neko drugi" : name), a \(id == "drive" ? "ovlašćenje daje" : id == "rental" ? "davalac je" : "prodavac je") \(s.fullName). Ako vozilo daje firma, upišite je kao stranu ugovora. Proverite ko je vlasnik pre potpisivanja."
+        return "U saobraćajnoj je kao vlasnik upisan \(name.isEmpty ? "neko drugi" : name), a \(id == "drive" ? "ovlašćenje daje" : id == "rental" ? "davalac je" : id == "consign" ? "komitent je" : "prodavac je") \(s.fullName). Ako vozilo daje firma, upišite je kao stranu ugovora. Proverite ko je vlasnik pre potpisivanja."
     }
 
     var missingInputs: [String] {
@@ -514,7 +737,7 @@ final class ContractDraft: ObservableObject {
             let name = parties[r.key]?.fullName ?? ""
             guard let c = companies[r.key] else { return (r.title, name) }
             return (r.title, "\(c.name), \(c.position.isEmpty ? "zastupnik" : c.position) \(name)")
-        }
+        } + (t.staff.map { [($0.title, text($0.input))] } ?? [])
         return try Output.pdf(ContractText.render(t.body(self), signers: signers), margin: 64)
     }
 }
@@ -587,6 +810,24 @@ enum ContractText {
             case .article(let s): add(s, bold: true, align: .center, before: 8, after: 4)
             case .para(let s): add(s)
             case .center(let s): add(s, align: .center)
+            case .field(let label, let value):
+                // Label column on a tab stop; long values wrap under the value column
+                let p = NSMutableParagraphStyle()
+                p.tabStops = [NSTextTab(textAlignment: .left, location: 175)]
+                p.headIndent = 175; p.paragraphSpacing = 3; p.lineSpacing = 1.5
+                let line = NSMutableAttributedString(string: t(label) + ":\t", attributes: [.font: font(11, false), .foregroundColor: NSColor.darkGray, .paragraphStyle: p])
+                line.append(NSAttributedString(string: t(value.isEmpty ? "____________________" : value) + "\n", attributes: [.font: font(11.5, true), .foregroundColor: NSColor.black, .paragraphStyle: p]))
+                out.append(line)
+            case .photo(let data):
+                guard let data, let img = NSImage(data: data) else { break }
+                let a = NSTextAttachment()
+                a.image = img
+                a.bounds = CGRect(x: 0, y: 0, width: 84, height: 84 * img.size.height / max(img.size.width, 1))
+                let p = NSMutableParagraphStyle(); p.paragraphSpacing = 10
+                let line = NSMutableAttributedString(attachment: a)
+                line.append(NSAttributedString(string: "\n"))
+                line.addAttribute(.paragraphStyle, value: p, range: NSRange(location: 0, length: line.length))
+                out.append(line)
             }
         }
         // Signatures: up to two columns, centered on tab stops
@@ -602,6 +843,7 @@ enum ContractText {
             out.append(NSAttributedString(string: cells.map { "\t" + t($0) }.joined() + "\n",
                                           attributes: [.font: font(11.5, bold), .paragraphStyle: q, .foregroundColor: NSColor.black]))
         }
+        guard !signers.isEmpty else { return out }
         row(signers.map { $0.0.uppercased() }, bold: true, before: 34)
         row(signers.map { _ in "____________________________" }, before: 34)
         row(signers.map(\.1))
@@ -612,6 +854,8 @@ enum ContractText {
 // MARK: - Screen
 
 struct ContractView: View {
+    /// true: "Obrasci za firme" (business templates); false: "Ugovori".
+    var business = false
     @EnvironmentObject var monitor: CardMonitor
     @ObservedObject private var draft = ContractDraft.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -619,7 +863,7 @@ struct ContractView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                if let t = draft.template { wizard(t) } else { picker }
+                if let t = draft.template, t.business == business { wizard(t) } else { picker }
             }
             .padding(28).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity)
         }
@@ -644,12 +888,13 @@ struct ContractView: View {
     private var picker: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(t("Ugovori")).font(.system(size: 26, weight: .semibold)).tracking(-0.3)
-                Text(t("Izaberite šablon, ubacite kartice i upišite iznos. Podaci sa kartica se upisuju sami, a ugovor je spreman za štampu."))
+                Text(t(business ? "Obrasci za firme" : "Ugovori")).font(.system(size: 26, weight: .semibold)).tracking(-0.3)
+                Text(t(business ? "Izaberite obrazac i ubacite ličnu kartu stranke. Podaci sa kartice se upisuju sami, a naziv firme i ime službenika se pamte za sledeći put."
+                                : "Izaberite šablon, ubacite kartice i upišite iznos. Podaci sa kartica se upisuju sami, a ugovor je spreman za štampu."))
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12)], spacing: 12) {
-                ForEach(ContractDraft.ordered) { tpl in
+                ForEach(ContractDraft.ordered(business: business)) { tpl in
                     Button {
                         withAnimation(anim) {
                             draft.start(tpl)
@@ -676,7 +921,7 @@ struct ContractView: View {
                     .buttonStyle(CardButtonStyle())
                 }
             }
-            Text(t("Šabloni su opšti. Posebne dogovore (plaćanje na rate, kapara, garancija) dopišite rukom ili se posavetujte sa pravnikom."))
+            Text(t(business ? "Obrasci su opšti. Proverite sa knjigovođom ili pravnikom da li vaša delatnost traži još neki podatak." : "Šabloni su opšti. Posebne dogovore (plaćanje na rate, kapara, garancija) dopišite rukom ili se posavetujte sa pravnikom."))
                 .font(.caption).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -690,7 +935,7 @@ struct ContractView: View {
                 .help(t("Nazad na spisak šablona. Upisani podaci ostaju dok ne počnete nov ugovor."))
             Spacer()
             if !draft.parties.isEmpty {
-                Button(t("Novi ugovor")) { withAnimation(anim) { draft.start(tpl) } }.buttonStyle(.plain).foregroundStyle(.secondary)
+                Button(t(tpl.business ? "Novi obrazac" : "Novi ugovor")) { withAnimation(anim) { draft.start(tpl) } }.buttonStyle(.plain).foregroundStyle(.secondary)
             }
         }
         Text(t(tpl.title)).font(.system(size: 26, weight: .semibold)).tracking(-0.3)
@@ -900,7 +1145,7 @@ struct ContractView: View {
                     }
                 }
                 GridRow {
-                    Text(t("Mesto zaključenja")).foregroundStyle(.secondary)
+                    Text(t(tpl.business ? "Mesto" : "Mesto zaključenja")).foregroundStyle(.secondary)
                     // Typed by the user: remembered for the next contract
                     TextField(t("npr. Beograd"), text: Binding(get: { draft.place }, set: {
                         draft.place = $0; UserDefaults.standard.set($0, forKey: "contractPlace")
@@ -947,10 +1192,17 @@ struct ContractView: View {
     }
 
     @ViewBuilder private func field(_ input: ContractTemplate.Input) -> some View {
-        let text = Binding(get: { draft.values[input.key, default: ""] }, set: { draft.values[input.key] = $0 })
+        let text = Binding(get: { draft.values[input.key, default: ""] }, set: {
+            draft.values[input.key] = $0
+            if input.remember, let tpl = draft.template { UserDefaults.standard.set($0, forKey: ContractDraft.rememberKey(tpl, input)) }
+        })
         switch input.kind {
+        case .choice(let options):
+            Picker("", selection: text) { ForEach(options, id: \.self) { Text(t($0)).tag($0) } }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
         case .text:
             TextField(t(input.placeholder), text: text).textFieldStyle(.roundedBorder).frame(maxWidth: 420)
+                .help(t(input.remember ? "Pamti se za sledeći obrazac." : input.label))
         case .longText:
             TextField(t(input.placeholder), text: text, axis: .vertical).lineLimit(2...5).textFieldStyle(.roundedBorder).frame(maxWidth: 420)
         case .amount:

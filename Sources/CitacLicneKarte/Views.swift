@@ -2,7 +2,7 @@ import SwiftUI
 import UserNotifications
 
 enum Route: Hashable {
-    case live, firefox, pin, signature, verify, sign, guest, contract, contact, license
+    case live, firefox, pin, signature, verify, sign, guest, contract, forms, contact, license
     case doc(UUID)
 }
 
@@ -49,6 +49,8 @@ struct RootView: View {
                 section("Za firme")
                 SidebarRow(route: .guest, selection: $monitor.route, locked: !license.allows(.guest)) { Label(t("Prijava gosta"), systemImage: "bed.double") }
                     .help(t("Podaci gosta poređani kao u eTurista, za prepisivanje jednim klikom po polju."))
+                SidebarRow(route: .forms, selection: $monitor.route, locked: !license.allows(.forms)) { Label(t("Obrasci"), systemImage: "list.clipboard") }
+                    .help(t("Identifikacija stranke, otkupni list, pristupnica, prijava za auto školu, sezonski i povremeni poslovi, komisiona prodaja vozila."))
 
                 if !monitor.history.isEmpty {
                     let shown = monitor.history.filter { $0.matches(query) }
@@ -132,6 +134,7 @@ struct RootView: View {
                 case .sign: SignPDFView().requires(.sign)
                 case .guest: GuestView().requires(.guest)
                 case .contract: ContractView().requires(.contracts)
+                case .forms: ContractView(business: true).requires(.forms)
                 case .contact: ContactView()
                 case .license: LicenseView()
                 case .doc(let id):
@@ -151,6 +154,7 @@ struct RootView: View {
             if CommandLine.arguments.contains("--show-sign") { monitor.route = .sign }
             if CommandLine.arguments.contains("--show-guest") { monitor.route = .guest }
             if CommandLine.arguments.contains("--show-contract") { monitor.route = .contract }
+            if CommandLine.arguments.contains("--show-forms") { monitor.route = .forms }
             if CommandLine.arguments.contains("--show-contact") { monitor.route = .contact }
             if CommandLine.arguments.contains("--show-license") { monitor.route = .license }
             await updater.checkIfStale()

@@ -24,6 +24,9 @@ struct SettingsView: View {
     @AppStorage(SmartBox.enabledKey) private var smartBox = true
     @AppStorage(Appearance.key) private var appearance = "system"
     @State private var confirmClear = false
+    @State private var confirmRemove = false
+    @State private var removing = false
+    @State private var removeError: String?
 
     var body: some View {
         TabView {
@@ -60,8 +63,41 @@ struct SettingsView: View {
             } footer: {
                 Text(t("Pomaže nam da dodamo podršku za čitače i kartice koje još ne poznajemo.")).font(.caption).foregroundStyle(.secondary)
             }
+            Section {
+                Button(t(removing ? "Uklanjam…" : "Ukloni aplikaciju sa ovog Mac-a…"), role: .destructive) { confirmRemove = true }
+                    .disabled(removing)
+                    .help(t("Briše aplikaciju, drajver za karticu, podešavanja i listu očitanih. Licencni ključ se oslobađa za drugi Mac."))
+                if let e = removeError {
+                    Text(t(e)).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                }
+            } footer: {
+                Text(t("Server dobija obaveštenje da je aplikacija uklonjena sa ovog Mac-a. Proba se ne obnavlja ponovnom instalacijom."))
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .formStyle(.grouped)
+        .confirmationDialog(t("Ukloniti aplikaciju sa ovog Mac-a?"), isPresented: $confirmRemove) {
+            Button(t("Ukloni aplikaciju"), role: .destructive) { Task { await remove() } }
+        } message: {
+            Text(t("Briše se aplikacija (ide u Kantu), drajver za ličnu kartu u pregledačima, podešavanje Firefox-a, otvaranje pri ubacivanju kartice, podešavanja i lista očitanih. Licencni ključ se oslobađa i može se aktivirati na drugom Mac-u."))
+        }
+    }
+
+    private func remove() async {
+        removing = true; removeError = nil
+        do {
+            let outcome = try await Uninstaller.run()
+            if outcome.firefoxLeft {
+                let a = NSAlert()
+                a.messageText = t("Aplikacija je uklonjena")
+                a.informativeText = t("Podešavanje Firefox-a nije uklonjeno jer lozinka nije uneta. Ne smeta ničemu; ukloniće se ako aplikaciju instalirate i uklonite ponovo.")
+                a.runModal()
+            }
+            NSApp.terminate(nil)
+        } catch {
+            removeError = error.localizedDescription
+            removing = false
+        }
     }
 
     private var reading: some View {

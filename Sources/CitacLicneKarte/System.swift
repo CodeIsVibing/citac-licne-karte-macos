@@ -488,6 +488,12 @@ enum CardWatcherAgent {
         }
     }
 
+    /// Stops the agent and deletes its plist (app removal).
+    static func remove() {
+        launchctl(["bootout", "gui/\(getuid())/\(label)"])
+        try? FileManager.default.removeItem(at: plist)
+    }
+
     private static func launchctl(_ args: [String]) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/launchctl")

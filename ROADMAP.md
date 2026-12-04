@@ -51,6 +51,8 @@ Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikaci
 - Za vreme testiranja sve ostaje javno (odluka 01.12.2026). Pre naplate: izvorni kod u novi privatni repozitorijum. Postojeći javni repozitorijum ostaje za gotove verzije i `install.sh`, jer instalirane aplikacije proveravaju ažuriranja baš tamo (GitHub API bez prijave ne vidi privatne repozitorijume).
 - Naplata: Raiffeisen banka, internet plaćanje karticama (korisnik ima poslovni račun, nabavlja ugovor i tehničku dokumentaciju). Za sada prodaja samo u Srbiji, u dinarima. Prodavac: Queen of Compass (paušalac), podaci QoC na stranici i računima. Stranica za kupovinu u početku na QoC domenu.
 - Sve automatski (Cloudflare Worker): cena sa popustom na količinu se računa pre plaćanja, posle uplate se šalje licencni ključ, fiskalni račun i po potrebi eFaktura. Godišnja pretplata preko ponavljajućeg plaćanja sačuvanom karticom (Raiffeisen to navodi među funkcijama; potvrditi u ugovoru sa bankom) ili, rezervno, podsetnik sa linkom za plaćanje pred istek.
+- **Zaštita probe (v2.23.0):** početak probe čuva server po Mac-u, pa ponovna instalacija, brisanje podešavanja i „Ukloni aplikaciju“ ne daju novu probu. Bez ijednog odgovora servera proba traje 2 dana (lokalno, može se obnoviti brisanjem podešavanja na Mac-u koji nikad ne dođe do servera; prihvaćeno). Vreme se ne vraća ispod poslednjeg odgovora servera. Novi Mac dobija novu probu (namerno, proba je po Mac-u).
+- **Uklanjanje aplikacije (v2.23.0):** `POST /licenca/obrisi` oslobađa ključ, označava Mac kao uklonjen (`removed` u `/licenca/uredjaji`) i šalje obaveštenje na adresu TO. Potvrda kupcu na njegovu adresu čeka Email Sending sa QoC domena (Email Routing šalje samo na verifikovanu adresu).
 - Povraćaj novca ne postoji: zamenjuje ga 30 dana probe, a pretplata se može otkazati pre isteka probe.
 - **Licenca u aplikaciji (v2.21.0):** Worker (`worker/src/license.js`, KV `LICENSES`) beleži prvi dan probe po Mac-u (otisak IOPlatformUUID), aktivira i odjavljuje ključeve (jedan ključ, jedan Mac) i vraća odgovor potpisan Ed25519 ključem; aplikacija ga proverava ugrađenim javnim ključem, pa radi i bez interneta, a proverava se jednom dnevno. Privatni ključ i admin ključ su u ~/Documents/kredencijali (`Citac-licne-karte-licenca-privatni-kljuc.pem`, `Citac-licne-karte-worker-admin-kljuc`). Pregled svih Mac-ova (prvi dan probe, poslednje javljanje, model, macOS, verzija, paket, proba u toku ili istekla): `POST /licenca/uredjaji` sa istim zaglavljem `x-admin-key` (od v2.22.0). Do izrade naplate ključevi se izdaju ručno: `POST /licenca/izdaj` sa zaglavljem `x-admin-key` i telom `{"pkg":"licni"|"poslovni","count":1,"send":true}` (send šalje email sa ključevima vlasniku).
 - Sistemski drajver za prijavu (Safari, Chrome, Brave) ostaje besplatan i posle probe: ekstenzija je u sandbox-u i ne vidi licencu aplikacije bez App Group-a, koji ad-hoc potpis ne garantuje.
@@ -77,9 +79,9 @@ Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikaci
 
 ## Sledeće funkcije
 
-### Predlog: nove usluge za firme (03.12.2026, čeka odluku korisnika)
+### Usluge za firme: urađeno u v2.23.0 (ekran „Obrasci“, paket Poslovni)
 
-Sve koriste podatke koje aplikacija već čita sa lične karte:
+Sve koriste podatke koje aplikacija već čita sa lične karte. Kasnije, po povratnim informacijama: tačan raspored polja iz stvarnih obrazaca auto škola i portala za sezonske poslove.
 
 - **Identifikacija stranke (sprečavanje pranja novca):** obrazac sa podacima, fotografijom, datumom i vremenom identifikacije, za menjačnice, agencije za nekretnine, računovođe, advokate, zalagaonice i prodavce vozila. Zakon o sprečavanju pranja novca traži da čuvaju te podatke.
 - **Otkupni list:** otkup zlata, sekundarnih sirovina i polovne robe, gde se upisuju podaci prodavca.
@@ -90,7 +92,7 @@ Sve koriste podatke koje aplikacija već čita sa lične karte:
 
 ### Može da se napravi, ali ne može da se testira bez korisnika (TODO, 02.12.2026)
 
-- **ePorezi bez SmartBox-a: urađeno u v2.20.0, čeka test korisnika.** Lokalni WebSocket server (127.0.0.1:17165/20806/65097, samo poreklo eporezi.purs.gov.rs i test.purs.gov.rs), XML-DSig potpis (C14N, RSA-SHA256, enveloped) kvalifikovanim sertifikatom. Provereno: protokol bez PIN-a, potpis XML-a test ključem nezavisno potvrđen (signxml), izmena dokumenta se otkriva. Prava prijava na ePorezi sa PIN-om: samo kad je brojač 3. Safari možda blokira ws:// sa https stranice; tada Chrome ili Brave.
+- **ePorezi bez SmartBox-a: urađeno u v2.20.0, prijava potvrđena na pravom ePorezi 04.12.2026 (Brave).** Potpis prave poreske prijave još nije proveren: proverava se prvi put kada korisnik bude imao pravu prijavu za podnošenje (probni obrazac se ne potpisuje jer se potpisan podnosi). Lokalni WebSocket server (127.0.0.1:17165/20806/65097, samo poreklo eporezi.purs.gov.rs i test.purs.gov.rs), XML-DSig potpis (C14N, RSA-SHA256, enveloped) kvalifikovanim sertifikatom. Provereno: protokol bez PIN-a, potpis XML-a test ključem nezavisno potvrđen (signxml), izmena dokumenta se otkriva. Prava prijava na ePorezi sa PIN-om: samo kad je brojač 3. Safari možda blokira ws:// sa https stranice; tada Chrome ili Brave.
 - **APR bez NexU-a: preskočeno (03.12.2026).** APR ima zvaničan NexU-APR za macOS (2.06, dmg na aplikacije3.apr.gov.rs/ElektronskoPotpisivanje). APR razgovara sa njim preko HTTPS-a na localhost:9889 (`/rest/apr/status`, `/rest/apr/sign`, XAdES-BASELINE-B, dokument preuzima i šalje sam NexU). Zamena bi tražila upis sopstvenog root sertifikata u Keychain i XAdES potpis, a ne može da se proveri bez pravog APR postupka.
 - **CROSO:** potpis dokumenata traži posebnu aplikaciju; isti pristup kao APR.
 - **PKS kartice:** čitanje sertifikata (ATR „SCE 8.0-C1V0“ je isti kao kod jedne vrste zdravstvene knjižice, pa se razlikuju po aplikacijama na kartici). Treba PKS kartica za test.

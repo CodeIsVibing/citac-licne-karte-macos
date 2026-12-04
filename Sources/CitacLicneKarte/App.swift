@@ -246,6 +246,37 @@ enum SelfTest {
             let txt = (try? draft.pdf()).flatMap { PDFDocument(data: $0)?.string } ?? ""
             ok(txt.contains("Marija") && txt.contains("Petar") && !txt.contains("\\("), "template \(tpl.id)")
         }
+        // Forms for firms: every one renders, choices keep their value, the clerk signs, the member form has no JMBG
+        ok(ContractDraft.ordered(business: true).count == ContractTemplate.business.count
+           && Set(ContractTemplate.business.map(\.id)).isDisjoint(with: ContractTemplate.all.map(\.id)), "business forms listed apart")
+        for tpl in ContractTemplate.business {
+            draft.start(tpl); draft.take(a); draft.take(second)
+            for i in tpl.inputs where i.kind != .date {
+                if case .choice = i.kind { continue }
+                draft.values[i.key] = i.kind == .amount ? "1500" : "Probni tekst"
+            }
+            let txt = (try? draft.pdf()).flatMap { PDFDocument(data: $0)?.string } ?? ""
+            ok(txt.contains("Petar") && !txt.contains("\\(") && draft.missingInputs.isEmpty, "form \(tpl.id): \(txt.prefix(160))")
+            // CITAC_DUMP_FORMS=<folder>: writes each form as PDF, to look at the layout
+            if let dir = ProcessInfo.processInfo.environment["CITAC_DUMP_FORMS"], let pdf = try? draft.pdf() {
+                try? pdf.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(tpl.id).pdf"))
+            }
+        }
+        // The face photo goes into the identification form
+        let face = NSImage(size: NSSize(width: 60, height: 80), flipped: false) { r in NSColor.systemTeal.setFill(); r.fill(); return true }
+        let jpeg = face.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0)?.representation(using: .jpeg, properties: [:]) }
+        draft.start(ContractTemplate.aml)
+        draft.take(CardDocument(kind: .id, givenName: a.givenName, surname: a.surname, personalNumber: a.personalNumber,
+                                photo: jpeg, expiry: a.expiry, groups: a.groups))
+        draft.values["firm"] = "Menjačnica Primer"; draft.values["staff"] = "Jovana Jović"
+        let amlPDF = (try? draft.pdf()) ?? Data()
+        ok(String(decoding: amlPDF, as: UTF8.self).contains("/Image") || amlPDF.range(of: Data("/Image".utf8)) != nil, "AML form has the photo")
+        if let dir = ProcessInfo.processInfo.environment["CITAC_DUMP_FORMS"] { try? amlPDF.write(to: URL(fileURLWithPath: dir).appendingPathComponent("aml-photo.pdf")) }
+        let aml = PDFDocument(data: amlPDF)?.string ?? ""
+        ok(aml.contains(a.personalNumber) && aml.contains("Jovana Jović") && aml.contains("časova") && aml.contains("nije funkcioner"), "AML form: \(aml.prefix(300))")
+        draft.start(ContractTemplate.membership); draft.take(a); draft.values["org"] = "Klub"
+        let member = (try? draft.pdf()).flatMap { PDFDocument(data: $0)?.string } ?? ""
+        ok(member.contains("Petar") && !member.contains(a.personalNumber), "member form without JMBG")
         // A company as a party: name, PIB and representative in the text and on the signature line
         draft.start(ContractTemplate.officeLease); draft.take(a); draft.take(second)
         for i in ContractTemplate.officeLease.inputs where i.kind != .date { draft.values[i.key] = i.kind == .amount ? "500" : "Probni tekst" }
@@ -259,7 +290,7 @@ enum SelfTest {
         ok(Company.validPIB("100002887") && Company.validPIB("103920327") && !Company.validPIB("100002888") && !Company.validPIB("12345"), "PIB check")
         ok(!ContractTemplate.receipt.allowsCompany && ContractTemplate.vehicleSale.allowsCompany, "company only in two-party contracts")
         draft.start(ContractTemplate.gift)
-        ok(ContractDraft.ordered.first?.id == "gift" && ContractDraft.ordered.count == ContractTemplate.all.count, "last used template first")
+        ok(ContractDraft.ordered(business: false).first?.id == "gift" && ContractDraft.ordered(business: false).count == ContractTemplate.all.count, "last used template first")
         UserDefaults.standard.set(savedOrder, forKey: "contractLastUsed")
         draft.start(ContractTemplate.vehicleSale)
         ok(draft.missingRole(ContractTemplate.vehicleSale)?.key == "seller", "vehicle contract first step")

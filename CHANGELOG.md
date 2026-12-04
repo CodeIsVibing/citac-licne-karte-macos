@@ -1,5 +1,18 @@
 # Changelog
 
+## v2.23.0 (2026-12-04)
+
+- **Obrasci za firme (paket Poslovni):** novi ekran „Obrasci“ u grupi „Za firme“ sa sedam obrazaca. Podaci sa lične karte se upisuju sami, a naziv firme i ime službenika se pamte za sledeći put.
+  - Identifikacija stranke za obveznike Zakona o sprečavanju pranja novca: svi podaci sa lične karte, fotografija, datum i vreme identifikacije, ko je izvršio identifikaciju i izjava stranke da li je funkcioner.
+  - Otkupni list za otkup zlata, sekundarnih sirovina i polovne robe: podaci prodavca, roba, iznos, isplata u gotovini ili na račun.
+  - Pristupnica za teretane, klubove, udruženja i biblioteke, sa saglasnošću za obradu podataka. Namerno bez JMBG-a i broja lične karte.
+  - Prijava kandidata za auto školu, sa kategorijom i kontaktom.
+  - Prijava sezonskog radnika, sa poslom i periodom rada.
+  - Ugovor o privremenim i povremenim poslovima (do 120 radnih dana u godini).
+  - Komisiona prodaja vozila za auto placeve, sa podacima iz saobraćajne.
+- **Uklanjanje aplikacije:** Podešavanja > Opšte > „Ukloni aplikaciju sa ovog Mac-a“. Briše drajver za karticu u pregledačima, podešavanje Firefox-a, otvaranje pri ubacivanju kartice, podešavanja i listu očitanih, a aplikaciju premešta u Kantu. Licencni ključ se oslobađa za drugi Mac, a server beleži da je aplikacija uklonjena i šalje nam obaveštenje.
+- **Zaštita probe:** proba od 30 dana se vezuje za Mac na serveru i ne obnavlja se ponovnom instalacijom ni brisanjem podešavanja. Bez ijedne veze sa serverom proba traje 2 dana, a vraćanje sata unazad ne produžava ni probu ni paket.
+
 ## v2.22.0 (2026-12-03)
 
 - **„Elektronski potpis“:** ekran za potpis dokumenata ličnom kartom se sada tako zove (ranije „Potpiši dokumente“). Državni potpis u oblaku ostaje pod „Potpis u oblaku“.
