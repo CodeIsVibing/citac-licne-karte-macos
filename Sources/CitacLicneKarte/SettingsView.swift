@@ -22,6 +22,7 @@ struct SettingsView: View {
     @AppStorage(Output.autoPrintKey) private var autoPrint = false
     @AppStorage(Support.autoReportKey) private var autoReport = true
     @AppStorage(SmartBox.enabledKey) private var smartBox = true
+    @AppStorage(DriverSettings.key) private var publishSigning = false
     @AppStorage(Appearance.key) private var appearance = "system"
     @State private var confirmClear = false
     @State private var confirmRemove = false
@@ -134,6 +135,14 @@ struct SettingsView: View {
                     .help(t("Dok je aplikacija otvorena, ePorezi koristi ličnu kartu preko nje, bez programa SmartBox i bez Jave."))
             } footer: {
                 Text(t("Prijava na eUpravu, eFakturu i ostale portale radi u svakom pregledaču, bez podešavanja. Firefox se podešava na ekranu „Prijava na portale“."))
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Section {
+                Toggle(t("Kvalifikovani sertifikat i u drugim programima"), isOn: $publishSigning)
+                    .onChangeOf(publishSigning) { _, on in DriverSettings.setPublishSigning(on) }
+                    .help(t("Lične karte sa dva sertifikata: Acrobat, LibreOffice i drugi programi vide i sertifikat za kvalifikovani potpis."))
+            } footer: {
+                Text(t("Za kvalifikovan potpis PDF-a u Acrobat-u. Pregledači tada mogu da pitaju koji sertifikat da koriste: za prijavu izaberite onaj sa „Auth“ u imenu. Važi od sledećeg ubacivanja kartice."))
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }

@@ -9,6 +9,8 @@ import IOKit
 final class License: ObservableObject {
     static let shared = License()
     static let server = URL(string: "https://citac-licne-karte-kontakt.akl-okidac.workers.dev/licenca/")!
+    /// "Moja licenca": package, expiry, the Mac the key is on, and freeing it from a Mac that is gone.
+    static let pageURL = URL(string: "https://citac-licne-karte-kontakt.akl-okidac.workers.dev/licenca")!
     static let packagesURL = URL(string: "https://queenofcompass.com/esalter/")!   // TODO: page does not exist yet
     private nonisolated static let publicKey = try! Curve25519.Signing.PublicKey(rawRepresentation: Data(base64Encoded: "41w/ol75MxteF1VA/XnBuj2EvJK8sVlRRdF6QOfTb6U=")!)
     static let trialDays = 30
@@ -260,8 +262,11 @@ struct LicenseView: View {
                                 .buttonStyle(SoftButtonStyle(prominent: true)).disabled(key.count < 20 || license.busy)
                                 .help(t("Proverava ključ na serveru i vezuje ga za ovaj Mac."))
                         }
-                        Button(t("Pogledaj pakete i cene")) { NSWorkspace.shared.open(License.packagesURL) }
-                            .buttonStyle(SoftButtonStyle()).help(t("Otvara stranicu sa opisom paketa Lični i Poslovni."))
+                        HStack(spacing: 8) {
+                            Button(t("Pogledaj pakete i cene")) { NSWorkspace.shared.open(License.packagesURL) }
+                                .buttonStyle(SoftButtonStyle()).help(t("Otvara stranicu sa opisom paketa Lični i Poslovni."))
+                            pageButton
+                        }
                     }
                 } else {
                     HStack(spacing: 8) {
@@ -271,6 +276,7 @@ struct LicenseView: View {
                         Button(t("Proveri licencu")) { Task { await license.refresh(force: true) } }
                             .buttonStyle(SoftButtonStyle()).disabled(license.busy)
                             .help(t("Ponovo proverava licencu na serveru, na primer posle obnove pretplate."))
+                        pageButton
                     }
                 }
                 if let (m, ok) = message {
@@ -284,6 +290,12 @@ struct LicenseView: View {
             .padding(28).frame(maxWidth: 720, alignment: .leading).frame(maxWidth: .infinity)
         }
         .task { await license.refresh(force: true) }
+    }
+
+    private var pageButton: some View {
+        Button(t("Moja licenca na webu")) { NSWorkspace.shared.open(License.pageURL) }
+            .buttonStyle(SoftButtonStyle())
+            .help(t("Stranica sa paketom, rokom i Mac-om na kom je ključ. Tu se ključ oslobađa sa Mac-a koji više ne koristite."))
     }
 
     private var detail: String {

@@ -8,6 +8,7 @@
 import { licenseEmail, PACKAGES } from "./license-email.js";
 
 const DAY = 86400000;
+export const PAGE = "https://citac-licne-karte-kontakt.akl-okidac.workers.dev/licenca";
 const KEY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 export const newKey = () => Array.from({ length: 4 }, () =>
@@ -59,6 +60,8 @@ export async function handleLicense(req, env, path) {
   }
   let m;
   try { m = await req.json(); } catch { return json({ ok: false, error: "Neispravan zahtev." }, 400); }
+  // Customer page (GET /licenca): the key itself is the proof of ownership, as in the app
+  if (path === "/licenca/pregled" || path === "/licenca/oslobodi") return customer(env, path, normKey(m.key));
   if (!validMac(m.mac)) return json({ ok: false, error: "Neispravan zahtev." }, 400);
   const key = normKey(m.key);
 
@@ -70,7 +73,7 @@ export async function handleLicense(req, env, path) {
     if (!lic) return json({ ok: false, error: "Ključ ne postoji. Proverite da li je prepisan tačno." }, 404);
     if (lic.until < Date.now()) return json({ ok: false, error: "Ključ je istekao. Obnovite pretplatu." }, 410);
     if (lic.mac && lic.mac !== m.mac) {
-      return json({ ok: false, error: "Ključ je već aktiviran na drugom Mac-u. Na tom Mac-u izaberite „Odjavi ovaj Mac“, pa ga aktivirajte ovde." }, 409);
+      return json({ ok: false, error: `Ključ je već aktiviran na drugom Mac-u. Na tom Mac-u izaberite „Odjavi ovaj Mac“. Ako taj Mac više ne koristite, ključ oslobodite na stranici ${PAGE}.` }, 409);
     }
     lic.mac = m.mac;
     lic.activated = Date.now();
@@ -86,6 +89,39 @@ export async function handleLicense(req, env, path) {
     return json({ ok: true, token: await token(env, m.mac, null, info) });
   }
   return new Response("Not found", { status: 404 });
+}
+
+// "Moja licenca": what a key is, where it is active, and freeing it from a Mac that is gone
+// (sold, broken, stolen), where "Odjavi ovaj Mac" can no longer be clicked. Nothing else changes here.
+async function customer(env, path, key) {
+  const lic = key && await env.LICENSES.get("key:" + key, "json");
+  if (!lic) return json({ ok: false, error: "Ključ ne postoji. Proverite da li je prepisan tačno." }, 404);
+  const day = (t) => new Date(t).toLocaleDateString("sr-Latn-RS", { timeZone: "Europe/Belgrade", day: "numeric", month: "long", year: "numeric" });
+  if (path === "/licenca/oslobodi") {
+    if (!lic.mac) return json({ ok: false, error: "Ključ nije aktiviran ni na jednom Mac-u." }, 409);
+    const mac = lic.mac;
+    delete lic.mac;
+    lic.freed = Date.now();
+    await env.LICENSES.put("key:" + key, JSON.stringify(lic));
+    try {
+      await env.sendMail({
+        subject: `${env.APP} · Ključ oslobođen preko stranice (Mac ${mac.slice(0, 8)})`,
+        plain: `Ključ ${key} (paket ${PACKAGES[lic.pkg]?.name || lic.pkg}, ${lic.email || "email nije upisan"}) oslobođen je sa Mac-a ${mac.slice(0, 8)} preko stranice Moja licenca.`,
+        html: `<p style="font:14px system-ui">Ključ <b>${key}</b> (paket ${PACKAGES[lic.pkg]?.name || lic.pkg}) oslobođen je sa Mac-a ${mac.slice(0, 8)} preko stranice Moja licenca.</p>`,
+      });
+    } catch { /* freeing must not depend on the email */ }
+    return json({ ok: true });
+  }
+  const seen = lic.mac ? (await env.LICENSES.get("mac:" + lic.mac, "json")) || {} : null;
+  const [user, domain] = String(lic.email || "").split("@");
+  return json({
+    ok: true,
+    pkg: PACKAGES[lic.pkg]?.name || lic.pkg,
+    until: day(lic.until),
+    expired: lic.until < Date.now(),
+    email: domain ? user.slice(0, 2) + "•••@" + domain : "",
+    mac: seen && { model: seen.model || "Mac", os: seen.os || "", version: seen.version || "", last: seen.last ? day(seen.last) : "" },
+  });
 }
 
 // The app was removed from a Mac (Podešavanja > Ukloni aplikaciju). Frees the key bound to it,

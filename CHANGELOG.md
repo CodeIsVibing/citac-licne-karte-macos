@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.27.0 (2026-12-05)
+
+- **Članarina u evidenciji članova:** svaki član dobija datum do kog mu važi članarina. Meni „Članarina“ produžava za 1, 3, 6 ili 12 meseci (od dana posle trenutnog isteka, ili od danas ako je istekla) ili postavlja tačan datum. Kad se ubaci kartica, odmah se vidi „Članarina važi do …“ zeleno, narandžasto ako ističe za 7 dana, ili crveno „Članarina istekla“, uz zvučni signal. Nova kolona u tabeli, filter po članarini i brojači istekle i članarine koja uskoro ističe.
+- **Izvoz evidencije u Excel:** dugme „Izvezi“ čuva članove ili sve njihove dolaske kao CSV tabelu, po trenutnoj pretrazi i filterima.
+- **Sopstveni Word šabloni** (Obrasci za firme): firma ubaci svoj .docx sa oznakama kao {{ime}}, {{prezime}}, {{jmbg}}, {{datum_rodjenja}}, {{danas}}, a aplikacija napravi nov popunjen dokument sa podacima sa kartice. Šablon ostaje nepromenjen. Radi i kada Word podeli oznaku na više delova; nepoznate oznake aplikacija navede.
+- **Kvalifikovani sertifikat i u drugim programima** (Podešavanja > Portali): kod ličnih karata sa dva sertifikata Acrobat i drugi programi vide i sertifikat za kvalifikovani potpis. Podrazumevano isključeno, jer pregledači tada pitaju koji sertifikat da koriste.
+- **Moja licenca na webu:** stranica na kojoj kupac upiše ključ i vidi paket, rok i Mac na kom je ključ aktiviran, i oslobodi ključ sa Mac-a koji više ne koristi. Dugme u aplikaciji, na ekranu licence. Poruka za ključ aktiviran na drugom Mac-u sada vodi na tu stranicu.
+
 ## v2.26.1 (2026-12-05)
 
 - **Upiši u formu:** izabrana polja se vide u jednom redu, a spisak za uključivanje, isključivanje i redosled polja otvara se dugmetom „Promeni polja“. „Probajte ovde“ je sada „Probno polje“, sa objašnjenjem čemu služi.

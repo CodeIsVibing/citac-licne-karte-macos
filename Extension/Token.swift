@@ -104,8 +104,19 @@ enum CardEdge {
         // Cards with two certificates carry one for login and one for qualified signing
         // (non-repudiation). Browsers then ask which one to use, and only the login one works.
         // Publish only the login certificate; never drop all of them.
+        if publishSigning { return all }
         let login = all.filter { !isSigningOnly($0.certificate) }
         return login.isEmpty ? all : login
+    }
+
+    /// Set by the app ("Kvalifikovani sertifikat i u drugim programima"): publish the qualified signing
+    /// certificate as well, for Acrobat and other programs. The sandbox allows reading only this folder;
+    /// NSHomeDirectory() is the container here, so the real home comes from the password database.
+    static var publishSigning: Bool {
+        guard let pw = getpwuid(getuid()), let home = String(validatingUTF8: pw.pointee.pw_dir) else { return false }
+        let url = URL(fileURLWithPath: home + "/Library/Application Support/Citac licne karte drajver/podesavanja.plist")
+        let dict = (try? Data(contentsOf: url)).flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
+        return dict?["publishSigning"] as? Bool ?? false
     }
 
     static func isSigningOnly(_ cert: SecCertificate) -> Bool {

@@ -65,6 +65,7 @@ Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikaci
 - **eFaktura (SEF) automatski za firme** preko SEF API-ja (API ključ iz SEF naloga QoC).
 - **Stranica sa opisom paketa** (sekcije `#paket-licni` i `#paket-poslovni`): na nju vode dugmad „Šta sadrži paket …“ iz emaila sa ključevima. Adresa je u `worker/src/license-email.js` (`PACKAGES_URL`), sada privremeno queenofcompass.com/esalter/.
 - **Stranica za kupovinu** sa uslovima korišćenja, politikom privatnosti i pravilima o povraćaju novca (banka to traži pre odobrenja internet prodaje).
+- **Stranica za kupce „Moja licenca“: urađeno u v2.27.0** (GET /licenca na Worker-u): pregled ključa i oslobađanje ključa sa Mac-a. Ključ je dokaz vlasništva, kao u aplikaciji. **Promena email adrese naloga čeka slanje mejla kupcima:** Email Routing (`send_email`) šalje samo na proverenu adresu (TO). Treba Cloudflare Email Service (slanje na bilo koju adresu) ili drugi servis; isto treba i za automatsko slanje ključeva posle kupovine.
 - **Adresa za podršku kupcima:** verovatno `<ime-aplikacije>@<qoc domen>`, zavisi od konačnog imena.
 
 
@@ -113,7 +114,7 @@ Sve koriste podatke koje aplikacija već čita sa lične karte. Kasnije, po povr
 - **Saobraćajna dozvola:** urađeno u v2.3.0 (BER format iz Baš Čelika). Proveriti na pravoj saobraćajnoj sa `--probe` čim bude dostupna.
 - **Overa zdravstvene knjižice sa RFZO-a.** Datum overe se ne upisuje na karticu. Baš Čelik ga preuzima sa `rfzo.rs/api_overa.php` uz ključ sa njihove stranice. Za sada aplikacija nudi link ka proveri na rfzo.rs.
 - **Potpis više dokumenata, Word/ODT/RTF/TXT/HTML u PDF pa potpis, vidljiv pečat potpisa:** urađeno u v2.15.0.
-- **Ugovori iz šablona (vozilo, stvari, zakup stana, zajam, punomoćje) i prijava gosta za eTurista:** urađeno u v2.15.0. Kasnije: sopstveni šabloni firme (Word sa oznakama `{{kupac.ime}}`). Firma kao ugovorna strana: urađeno u v2.21.0.
+- **Ugovori iz šablona (vozilo, stvari, zakup stana, zajam, punomoćje) i prijava gosta za eTurista:** urađeno u v2.15.0. Sopstveni Word šabloni firme (oznake `{{ime}}`, `{{jmbg}}`…): urađeno u v2.27.0, jedna osoba po dokumentu; više kartica u jednom šablonu kasnije, po potrebi. Firma kao ugovorna strana: urađeno u v2.21.0.
 - **Elektronsko potpisivanje PDF-a:** urađeno u v2.12.0 (PAdES, potpis preko APDU komandi aplikacije, bez keychain-a). Proveriti na pravoj kartici: nova kartica (SCE 8.0) ima jedan sertifikat; da li ima nonRepudiation vidi se u `--probe`.
 - **Provera potpisanog PDF-a:** urađeno u v2.11.0. Dodati korene Halcom, E-Smart i PKS kada se nađu na zvaničnim sajtovima sa objavljenim otiscima.
 - **ePorezi.** Portal traži aplikaciju Smartbox. Baš Čelik ume da je emulira (`internal/smartbox`).

@@ -403,6 +403,17 @@ enum Script {
 func t(_ s: String) -> String { Script.ui(s) }
 
 enum CSV {
+    /// Any table for Excel: ";" separator, quoted cells, UTF-8 BOM.
+    static func table(_ rows: [[String]]) -> Data {
+        func cell(_ s: String) -> String { "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
+        return Data([0xEF, 0xBB, 0xBF]) + Data(rows.map { $0.map(cell).joined(separator: ";") }.joined(separator: "\r\n").utf8)
+    }
+
+    static func time(_ d: Date) -> String {
+        let f = DateFormatter(); f.dateFormat = "dd.MM.yyyy. HH:mm"
+        return f.string(from: d)
+    }
+
     /// Excel in Serbian locale expects ";" and a UTF-8 BOM.
     static func make(_ docs: [CardDocument]) -> Data {
         var columns = ["Dokument", "Očitano"]

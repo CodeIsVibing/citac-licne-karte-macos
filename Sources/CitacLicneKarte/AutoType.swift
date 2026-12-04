@@ -10,7 +10,7 @@ final class AutoType: ObservableObject {
     static let shared = AutoType()
 
     /// Every field that can be typed, in the default order.
-    static let allFields = ["Ime", "Prezime", "Ime i prezime", "Ime jednog roditelja", "JMBG", "Datum rođenja", "Mesto rođenja",
+    nonisolated static let allFields = ["Ime", "Prezime", "Ime i prezime", "Ime jednog roditelja", "JMBG", "Datum rođenja", "Mesto rođenja",
                             "Pol", "Prebivalište", "Državljanstvo", "Broj dokumenta", "Dokument izdaje", "Datum izdavanja", "Važi do",
                             "LBO", "Broj zdravstvene kartice"]
     static let defaultOn: Set<String> = ["Ime", "Prezime", "JMBG", "Datum rođenja", "Prebivalište", "Broj dokumenta"]

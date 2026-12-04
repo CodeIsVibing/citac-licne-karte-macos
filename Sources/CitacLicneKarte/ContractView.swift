@@ -910,6 +910,7 @@ struct ContractView: View {
                     .buttonStyle(CardButtonStyle())
                 }
             }
+            if business { OwnTemplates() }
             Text(t(business ? "Obrasci su opšti. Proverite sa knjigovođom ili pravnikom da li vaša delatnost traži još neki podatak." : "Šabloni su opšti. Posebne dogovore (plaćanje na rate, kapara, garancija) dopišite rukom ili se posavetujte sa pravnikom."))
                 .font(.caption).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
         }

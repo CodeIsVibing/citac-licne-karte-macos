@@ -325,6 +325,24 @@ enum Output {
 
 // MARK: - CryptoTokenKit driver
 
+/// Settings the sandboxed card driver can read: one plist in a folder of its own (the driver's
+/// entitlement allows reading only that folder, never the read list or the member registry).
+enum DriverSettings {
+    static let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Citac licne karte drajver", isDirectory: true)
+    static let key = "publishSigning"
+
+    /// The qualified signing certificate is published too (Acrobat, LibreOffice). Takes effect
+    /// when the card is next inserted: the system keeps the token until the card is removed.
+    static func setPublishSigning(_ on: Bool) {
+        let fm = FileManager.default
+        guard on else { try? fm.removeItem(at: dir); return }
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let data = try? PropertyListSerialization.data(fromPropertyList: [key: true], format: .xml, options: 0)
+        try? data?.write(to: dir.appendingPathComponent("podesavanja.plist"), options: .atomic)
+    }
+}
+
 enum TokenDriverRegistration {
     static let id = "rs.codeisvibing.citac-licne-karte.token"
     static var appex: String { Bundle.main.bundlePath + "/Contents/PlugIns/CitacToken.appex" }

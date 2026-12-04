@@ -18,6 +18,8 @@ struct Member: Codable, Identifiable, Hashable {
     var created: Date
     var visits: [Date]
     var hasPhoto = false
+    /// Membership fee paid through this day (start of day); nil when the club does not track fees.
+    var paidUntil: Date?
 
     var fullName: String { "\(givenName) \(surname)" }
     var lastVisit: Date { visits.last ?? created }
@@ -28,6 +30,25 @@ struct Member: Codable, Identifiable, Hashable {
         let p = birthDate.split(separator: ".").compactMap { Int($0) }
         guard p.count >= 3, let born = Calendar.current.date(from: DateComponents(year: p[2], month: p[1], day: p[0])) else { return -1 }
         return Calendar.current.dateComponents([.year], from: born, to: Date()).year ?? -1
+    }
+
+    /// Sort key for the table (Date? is not Comparable): members without a fee first.
+    var paidSort: Date { paidUntil ?? .distantPast }
+
+    enum Fee { case none, valid, soon, expired }
+    /// Expires within 7 days counts as "soon", so the desk can remind the member.
+    var fee: Fee {
+        guard let p = paidUntil else { return .none }
+        let today = Calendar.current.startOfDay(for: Date())
+        if p < today { return .expired }
+        return p < today.addingTimeInterval(7 * 86400) ? .soon : .valid
+    }
+    var feeText: String {
+        guard let p = paidUntil else { return "Članarina nije uneta" }
+        return fee == .expired ? "Članarina istekla \(ContractText.date(p))" : "Članarina važi do \(ContractText.date(p))"
+    }
+    var feeColor: Color {
+        switch fee { case .none: .secondary; case .valid: .green; case .soon: .orange; case .expired: .red }
     }
 
     func matches(_ q: String) -> Bool {
@@ -66,6 +87,10 @@ final class MemberStore: ObservableObject {
             for v in 0..<(3 + i * 7 % 17) {   // visits spread over the last 40 days
                 s.register(doc, at: now.addingTimeInterval(-Double((v * 5 + i * 3) % 40) * 86400 - Double(i * 3600)))
             }
+        }
+        // Fees for the screenshots: valid, expiring soon, expired, none
+        for (i, m) in s.members.enumerated() where i % 4 != 3 {
+            s.setPaidUntil(m.id, now.addingTimeInterval(Double([20, 3, -6][i % 4 == 0 ? 0 : i % 4]) * 86400))
         }
         return s
     }
@@ -123,6 +148,40 @@ final class MemberStore: ObservableObject {
         return (m, outcome)
     }
 
+    /// Paid through the given day; nil removes the fee.
+    func setPaidUntil(_ id: Member.ID, _ day: Date?) {
+        guard let i = members.firstIndex(where: { $0.id == id }) else { return }
+        members[i].paidUntil = day.map { Calendar.current.startOfDay(for: $0) }
+        save()
+    }
+
+    /// Extends from the day after the current end (or from today, when expired or never paid):
+    /// paid on 05.12. for one month means through 04.01.
+    func extend(_ id: Member.ID, months: Int, today now: Date = Date()) {
+        guard let m = members.first(where: { $0.id == id }) else { return }
+        let cal = Calendar.current, today = cal.startOfDay(for: now)
+        let from = max(m.paidUntil.flatMap { cal.date(byAdding: .day, value: 1, to: $0) } ?? today, today)
+        let end = cal.date(byAdding: .day, value: -1, to: cal.date(byAdding: .month, value: months, to: from)!)!
+        setPaidUntil(id, end)
+    }
+
+    // MARK: Export
+
+    /// Members as an Excel table (";" and BOM, like the list of read documents).
+    nonisolated static func csv(_ list: [Member]) -> Data {
+        CSV.table([["Ime", "Prezime", "Pol", "Datum rođenja", "Godine", "Mesto rođenja", "Prebivalište", "Upisan",
+                    "Članarina do", "Dolazaka", "Poslednji dolazak"]] + list.map { m in
+            [m.givenName, m.surname, m.gender, m.birthDate, m.age >= 0 ? "\(m.age)" : "", m.birthPlace, m.address,
+             CSV.time(m.created), m.paidUntil.map(ContractText.date) ?? "", "\(m.visitCount)", CSV.time(m.lastVisit)]
+        })
+    }
+
+    /// Every visit of the given members, newest first.
+    nonisolated static func visitsCSV(_ list: [Member]) -> Data {
+        let rows = list.flatMap { m in m.visits.map { (m, $0) } }.sorted { $0.1 > $1.1 }
+        return CSV.table([["Ime i prezime", "Dolazak"]] + rows.map { [$0.0.fullName, CSV.time($0.1)] })
+    }
+
     func delete(_ m: Member) {
         members.removeAll { $0.id == m.id }
         try? FileManager.default.removeItem(at: photoURL(m))
@@ -172,7 +231,10 @@ struct ReaderMember: View {
         .onChangeOf(monitor.current?.id) { _, _ in
             result = nil
             // A new read while this screen is open: a known member's visit is recorded at once
-            if let doc = monitor.current, doc.kind != .vehicle, store.find(doc) != nil { enter(doc) }
+            if let doc = monitor.current, doc.kind != .vehicle, let m = store.find(doc) {
+                enter(doc)
+                if m.fee == .expired { NSSound.beep() }   // heard at the desk without looking
+            }
         }
     }
 
@@ -202,8 +264,12 @@ struct ReaderMember: View {
                 Text(t(result ?? (known.map { "Član od \(ContractText.date($0.created)) · dolazaka: \($0.visitCount) · poslednji \(ReaderMember.when($0.lastVisit))" }
                                   ?? "Nova osoba: još nije član.")))
                     .font(.callout).foregroundStyle(known == nil && result == nil ? Color.brand : .secondary)
+                if let k = known, k.paidUntil != nil {
+                    Text(t(k.feeText)).font(.callout.weight(.semibold)).foregroundStyle(k.feeColor)
+                }
             }
             Spacer()
+            if let k = known { FeeMenu(member: k) }
             Button { enter(doc) } label: {
                 Label(t(known == nil ? "Upiši člana" : "Zabeleži dolazak"), systemImage: known == nil ? "person.crop.circle.badge.plus" : "checkmark.circle")
             }
@@ -238,16 +304,25 @@ struct MembersView: View {
     @State private var query = ""
     @State private var gender = "Svi"
     @State private var period = "Svi"
+    @State private var feeFilter = "Svi"
     @State private var selection: Member.ID?
     @State private var sort = [KeyPathComparator(\Member.lastVisit, order: .reverse)]
     @State private var confirmDelete: Member?
 
     private static let periods = ["Svi", "Danas", "Ove nedelje", "Ovog meseca", "Bez dolaska 30+ dana"]
+    private static let fees = ["Svi", "Važi", "Ističe za 7 dana", "Istekla", "Nije uneta"]
 
     private var shown: [Member] {
         let cal = Calendar.current, now = Date()
         return store.members.filter { m in
             guard m.matches(query), gender == "Svi" || m.gender == gender else { return false }
+            switch feeFilter {
+            case "Važi": guard m.fee == .valid || m.fee == .soon else { return false }
+            case "Ističe za 7 dana": guard m.fee == .soon else { return false }
+            case "Istekla": guard m.fee == .expired else { return false }
+            case "Nije uneta": guard m.fee == .none else { return false }
+            default: break
+            }
             switch period {
             case "Danas": return m.visits.contains { cal.isDateInToday($0) }
             case "Ove nedelje": return m.visits.contains { cal.isDate($0, equalTo: now, toGranularity: .weekOfYear) }
@@ -262,7 +337,18 @@ struct MembersView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(t("Evidencija članova")).font(.system(size: 26, weight: .semibold)).tracking(-0.3)
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(t("Evidencija članova")).font(.system(size: 26, weight: .semibold)).tracking(-0.3)
+                        Spacer()
+                        if !store.members.isEmpty {
+                    Menu(t("Izvezi")) {
+                        Button(t("Članovi (Excel, CSV)…")) { _ = Output.save(MemberStore.csv(shown), name: "clanovi", type: "csv") }
+                        Button(t("Svi dolasci (Excel, CSV)…")) { _ = Output.save(MemberStore.visitsCSV(shown), name: "dolasci", type: "csv") }
+                    }
+                    .fixedSize()
+                    .help(t("Izvozi članove koji su sada u tabeli (posle pretrage i filtera) u tabelu za Excel."))
+                        }
+                    }
                     Text(t("Za teretane, klubove i biblioteke. Novu osobu upišite jednim klikom, a svaki sledeći put dolazak se beleži sam čim se kartica očita. Podaci se čuvaju samo na ovom Mac-u, a JMBG se ne čuva."))
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
@@ -298,6 +384,8 @@ struct MembersView: View {
             tile("\(visits.filter { cal.isDate($0, equalTo: now, toGranularity: .weekOfYear) }.count)", "dolazaka ove nedelje")
             tile("\(men) / \(women)", "muških / ženskih")
             tile(ages.isEmpty ? "–" : "\(ages.reduce(0, +) / ages.count)", "prosečna starost")
+            tile("\(all.filter { $0.fee == .expired }.count)", "istekla članarina")
+            tile("\(all.filter { $0.fee == .soon }.count)", "članarina ističe za 7 dana")
         }
     }
 
@@ -372,11 +460,13 @@ struct MembersView: View {
 
     private var filters: some View {
         HStack(spacing: 10) {
-            TextField(t("Pretraga (ime, mesto, godina…)"), text: $query).textFieldStyle(.roundedBorder).frame(minWidth: 180, maxWidth: 280)
+            TextField(t("Pretraga"), text: $query).textFieldStyle(.roundedBorder).frame(minWidth: 150, maxWidth: 260)
                 .help(t("Traži po imenu, prezimenu, polu, datumu i mestu rođenja i adresi. Više reči sužava pretragu."))
             Picker(t("Pol"), selection: $gender) { ForEach(["Svi", "Muški", "Ženski"], id: \.self) { Text(t($0)).tag($0) } }
                 .fixedSize()
             Picker(t("Dolazak"), selection: $period) { ForEach(Self.periods, id: \.self) { Text(t($0)).tag($0) } }
+                .fixedSize()
+            Picker(t("Članarina"), selection: $feeFilter) { ForEach(Self.fees, id: \.self) { Text(t($0)).tag($0) } }
                 .fixedSize()
             Spacer()
             Text(t("\(shown.count) od \(store.members.count)")).font(.callout).foregroundStyle(.secondary)
@@ -397,7 +487,10 @@ struct MembersView: View {
             TableColumn(t("Pol"), value: \.gender) { m in Text(t(m.gender)) }.width(55)
             TableColumn(t("Godine"), value: \.age) { m in Text(m.age >= 0 ? "\(m.age)" : "") }.width(50)
             TableColumn(t("Mesto"), value: \.address) { m in Text(t(m.city)) }.width(min: 70, ideal: 100)
-            TableColumn(t("Upisan"), value: \.created) { m in Text(ContractText.date(m.created)) }.width(85)
+            TableColumn(t("Članarina do"), value: \.paidSort) { m in
+                Text(m.paidUntil.map(ContractText.date) ?? "").foregroundStyle(m.feeColor)
+            }
+            .width(90)
             TableColumn(t("Poslednji dolazak"), value: \.lastVisit) { m in Text(Self.short(m.lastVisit)) }.width(115)
             TableColumn(t("Dolasci"), value: \.visitCount) { m in Text("\(m.visitCount)").monospacedDigit() }.width(62)
         }
@@ -431,6 +524,11 @@ struct MembersView: View {
                     row("Prebivalište", m.address); row("Upisan", ReaderMember.when(m.created))
                 }
                 .font(.callout)
+                HStack(spacing: 10) {
+                    Text(t(m.feeText)).font(.callout.weight(.semibold)).foregroundStyle(m.feeColor)
+                    FeeMenu(member: m)
+                }
+                .padding(.top, 2)
                 Button(t("Obriši člana…"), role: .destructive) { confirmDelete = m }
                     .buttonStyle(.plain).foregroundStyle(.red).font(.callout).padding(.top, 4)
                     .help(t("Briše podatke, fotografiju i dolaske ove osobe sa ovog Mac-a."))
@@ -455,6 +553,42 @@ struct MembersView: View {
         GridRow {
             Text(t(label)).foregroundStyle(.secondary)
             Text(t(value.isEmpty ? "–" : value)).textSelection(.enabled)
+        }
+    }
+}
+
+// MARK: - Membership fee
+
+/// "Članarina" menu: extend by the usual periods, pick a date, or remove.
+struct FeeMenu: View {
+    let member: Member
+    @ObservedObject private var store = MemberStore.shared
+    @State private var picking = false
+    @State private var day = Date()
+
+    var body: some View {
+        Menu(t("Članarina")) {
+            Button(t("Plaćeno za 1 mesec")) { store.extend(member.id, months: 1) }
+            Button(t("Plaćeno za 3 meseca")) { store.extend(member.id, months: 3) }
+            Button(t("Plaćeno za 6 meseci")) { store.extend(member.id, months: 6) }
+            Button(t("Plaćeno za 12 meseci")) { store.extend(member.id, months: 12) }
+            Divider()
+            Button(t("Važi do datuma…")) { day = member.paidUntil ?? Date(); picking = true }
+            if member.paidUntil != nil { Button(t("Ukloni članarinu"), role: .destructive) { store.setPaidUntil(member.id, nil) } }
+        }
+        .fixedSize()
+        .help(t("Produžava članarinu od dana posle trenutnog isteka, ili od danas ako je istekla."))
+        .popover(isPresented: $picking) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(t("Članarina važi do")).font(.headline)
+                DatePicker("", selection: $day, displayedComponents: .date).datePickerStyle(.graphical).labelsHidden()
+                HStack {
+                    Spacer()
+                    Button(t("Otkaži")) { picking = false }
+                    Button(t("Sačuvaj")) { store.setPaidUntil(member.id, day); picking = false }.keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(14)
         }
     }
 }

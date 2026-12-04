@@ -276,6 +276,41 @@ enum SelfTest {
         ok(reloaded.members[0].matches("petrov beograd") && !reloaded.members[0].matches("marija"), "member search")
         reloaded.delete(reloaded.members[0])
         ok(MemberStore(dir: mdir).members.isEmpty, "member deleted")
+        // Membership fee: paid 05.12. for a month runs through 04.01.; paying again continues from the old end
+        let fs = MemberStore(dir: mdir), cal = Calendar.current
+        let day = { (y: Int, mo: Int, d: Int) in cal.date(from: DateComponents(year: y, month: mo, day: d))! }
+        fs.register(a, at: day(2026, 12, 5))
+        let fid = fs.members[0].id
+        fs.extend(fid, months: 1, today: day(2026, 12, 5))
+        ok(fs.members[0].paidUntil == day(2027, 1, 4), "fee one month")
+        fs.extend(fid, months: 1, today: day(2026, 12, 20))
+        ok(fs.members[0].paidUntil == day(2027, 2, 4), "fee extended from old end")
+        fs.extend(fid, months: 3, today: day(2027, 3, 1))
+        ok(fs.members[0].paidUntil == day(2027, 5, 31), "fee after expiry starts today")
+        ok(MemberStore(dir: mdir).members[0].paidUntil == day(2027, 5, 31), "fee saved")
+        let csv = String(decoding: MemberStore.csv(fs.members), as: UTF8.self)
+        ok(csv.hasPrefix("\u{FEFF}\"Ime\";") && csv.contains("31.05.2027.") && !csv.contains(a.personalNumber), "members CSV")
+        ok(String(decoding: MemberStore.visitsCSV(fs.members), as: UTF8.self).components(separatedBy: "\r\n").count == 2, "visits CSV")
+        fs.delete(fs.members[0])
+
+        // Own Word template: marks split over runs, a diacritic mark, an unknown mark, escaping
+        ok(WordTemplate.key("Datum rođenja") == "datum_rodjenja" && WordTemplate.key("Ime i prezime") == "ime_i_prezime", "word mark keys")
+        var unknownMarks = Set<String>()
+        let filled = WordTemplate.fill(xml: "<w:t>Ja, {{</w:t></w:r><w:r><w:t>ime}} {{Prezime}}, {{x}} {{jmbg}}</w:t>",
+                                       values: ["ime": "Ana", "prezime": "A&B", "jmbg": "123"], unknown: &unknownMarks)
+        ok(filled == "<w:t>Ja, Ana A&amp;B, {{x}} 123</w:t>" && unknownMarks == ["x"], "word fill: \(filled)")
+        let wdir = FileManager.default.temporaryDirectory.appendingPathComponent("citac-wordtest-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: wdir.appendingPathComponent("src/word"), withIntermediateDirectories: true)
+        try? "<w:document><w:t>{{ime}} {{danas}}</w:t></w:document>".write(to: wdir.appendingPathComponent("src/word/document.xml"), atomically: true, encoding: .utf8)
+        let zip = Process(); zip.executableURL = URL(fileURLWithPath: "/usr/bin/zip"); zip.currentDirectoryURL = wdir.appendingPathComponent("src")
+        zip.arguments = ["-q", "-r", wdir.appendingPathComponent("t.docx").path, "."]; try? zip.run(); zip.waitUntilExit()
+        let outDocx = wdir.appendingPathComponent("out.docx")
+        let marks = try? WordTemplate.make(template: wdir.appendingPathComponent("t.docx"), output: outDocx, values: WordTemplate.values(a))
+        let unz = Process(), pipe = Pipe(); unz.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+        unz.arguments = ["-p", outDocx.path, "word/document.xml"]; unz.standardOutput = pipe; try? unz.run(); unz.waitUntilExit()
+        let outXML = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        ok(marks == [] && outXML.contains(a.givenName) && !outXML.contains("{{"), "word docx end to end")
+        try? FileManager.default.removeItem(at: wdir)
         // Typing into forms: chosen fields in order, dates without the trailing dot
         ok(AutoType.values(a, fields: ["Ime", "JMBG", "Datum rođenja", "LBO"]) == [a.givenName, a.personalNumber, "01.01.1990", ""],
            "auto type values: \(AutoType.values(a, fields: ["Ime", "JMBG", "Datum rođenja", "LBO"]))")

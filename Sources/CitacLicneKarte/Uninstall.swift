@@ -31,7 +31,7 @@ enum Uninstaller {
 
         let fm = FileManager.default, lib = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library")
         let id = Bundle.main.bundleIdentifier ?? "rs.codeisvibing.citac-licne-karte"
-        for path in [HistoryStore.dir.path, "Caches/\(id)", "HTTPStorages/\(id)", "Saved Application State/\(id).savedState"] {
+        for path in [HistoryStore.dir.path, DriverSettings.dir.path, "Caches/\(id)", "HTTPStorages/\(id)", "Saved Application State/\(id).savedState"] {
             try? fm.removeItem(at: path.hasPrefix("/") ? URL(fileURLWithPath: path) : lib.appendingPathComponent(path))
         }
         UserDefaults.standard.removePersistentDomain(forName: id)
