@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.25.0 (2026-12-04)
+
+- **Evidencija korisnika (paket Poslovni):** za teretane, klubove i biblioteke. Posle očitavanja lične karte dugme „Unesi korisnika“ upisuje osobu ili beleži novi dolazak, a aplikacija odmah kaže da li je korisnik nov ili postojeći (od kada je upisan, broj dolazaka, poslednji dolazak). Ekran „Korisnici“ prikazuje sve korisnike sa fotografijama, pretragom po imenu, prezimenu, mestu i ostalim podacima, filterima po polu i periodu dolaska, statistikom (ukupno, novi ovog meseca, dolasci danas i ove nedelje, muškarci i žene, prosečne godine) i grafikonima dolazaka i starosnih grupa. JMBG se ne čuva; korisnik se prepoznaje po otisku JMBG-a.
+- **Prozor u prvom planu:** pri pokretanju i pri ubacivanju kartice aplikacija dolazi ispred ostalih programa. Izuzetak: ako je ⌃⌥V korišćen u poslednjih 10 minuta ili je otvoren panel za prijavu gosta, ostaje u pozadini da ne prekida rad u drugom programu.
+- **Prozor pamti mesto i veličinu** i otvara se tamo gde je zatvoren.
+- **macOS 13 (Ventura):** aplikacija sada radi i na macOS 13.
+- **Izveštaji:** automatski izveštaj se šalje samo za čitač koji aplikacija ne prepoznaje. Kartica koja ne odgovara ili nepoznata kartica više ne šalju izveštaj.
+
 ## v2.24.0 (2026-12-04)
 
 - **Upiši u formu (paket Poslovni):** u bilo kom programu ili na sajtu kliknite u prvo polje formulara i pritisnite ⌃⌥V. Aplikacija ukuca podatke sa poslednje očitane kartice, polje po polje, sa Tab-om (ili Enter-om) između polja. Polja i njihov redosled se biraju na ekranu „Upiši u formu“, gde postoji i probno polje. Datumi se kucaju bez tačke na kraju. Traži dozvolu za Pristupačnost u Podešavanjima sistema, jednom.

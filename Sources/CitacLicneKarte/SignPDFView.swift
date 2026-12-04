@@ -168,7 +168,7 @@ struct SignPDFView: View {
                 SecureField(t("PIN lične karte"), text: $pin)
                     .textFieldStyle(.roundedBorder).font(.title3.monospacedDigit()).frame(width: 180)
                     .help(t("PIN lične karte, od 4 do 8 cifara. Ne čuva se nigde."))
-                    .onChange(of: pin) { _, v in
+                    .onChangeOf(pin) { _, v in
                         let digits = String(v.filter(\.isNumber).prefix(8))
                         if digits != v { pin = digits }
                     }

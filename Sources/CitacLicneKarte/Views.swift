@@ -2,7 +2,7 @@ import SwiftUI
 import UserNotifications
 
 enum Route: Hashable {
-    case live, firefox, pin, signature, verify, sign, guest, contract, forms, autoType, contact, license
+    case live, firefox, pin, signature, verify, sign, guest, contract, forms, autoType, members, contact, license
     case doc(UUID)
 }
 
@@ -49,6 +49,8 @@ struct RootView: View {
                 section("Za firme")
                 SidebarRow(route: .guest, selection: $monitor.route, locked: !license.allows(.guest)) { Label(t("Prijava gosta"), systemImage: "bed.double") }
                     .help(t("Podaci gosta poređani kao u eTurista, za prepisivanje jednim klikom po polju."))
+                SidebarRow(route: .members, selection: $monitor.route, locked: !license.allows(.members)) { Label(t("Korisnici"), systemImage: "person.2") }
+                    .help(t("Evidencija korisnika (teretane, klubovi, biblioteke): dolasci, fotografije, pretraga i statistika."))
                 SidebarRow(route: .autoType, selection: $monitor.route, locked: !license.allows(.autoType)) { Label(t("Upiši u formu"), systemImage: "keyboard") }
                     .help(t("Prečica ⌃⌥V kuca podatke sa kartice u bilo koji formular, polje po polje."))
                 SidebarRow(route: .forms, selection: $monitor.route, locked: !license.allows(.forms)) { Label(t("Obrasci"), systemImage: "list.clipboard") }
@@ -138,6 +140,7 @@ struct RootView: View {
                 case .contract: ContractView().requires(.contracts)
                 case .forms: ContractView(business: true).requires(.forms)
                 case .autoType: AutoTypeView().requires(.autoType)
+                case .members: MembersView().requires(.members)
                 case .contact: ContactView()
                 case .license: LicenseView()
                 case .doc(let id):
@@ -160,6 +163,7 @@ struct RootView: View {
             if CommandLine.arguments.contains("--show-contract") { monitor.route = .contract }
             if CommandLine.arguments.contains("--show-forms") { monitor.route = .forms }
             if CommandLine.arguments.contains("--show-autotype") { monitor.route = .autoType }
+            if CommandLine.arguments.contains("--show-members") { monitor.route = .members }
             if CommandLine.arguments.contains("--show-contact") { monitor.route = .contact }
             if CommandLine.arguments.contains("--show-license") { monitor.route = .license }
             await updater.checkIfStale()
@@ -257,7 +261,7 @@ struct UpdateFooter: View {
                     Label(t("Proveri ažuriranja"), systemImage: "arrow.triangle.2.circlepath")
                 }.buttonStyle(SoftButtonStyle())
                     .help(t("Proverava da li na GitHub-u postoji nova verzija aplikacije."))
-                SettingsLink { Image(systemName: "gearshape") }
+                SettingsButton { Image(systemName: "gearshape") }
                     .buttonStyle(SoftButtonStyle())
                     .help(t("Podešavanja: pismo, štampa, lista očitanih, ePorezi (Cmd + zarez)."))
             }
@@ -340,7 +344,7 @@ struct LiveView: View {
     }
 
     private var autoNote: String? {
-        Support.autoReportOn ? "Kada kartica ili čitač nisu prepoznati, tehnički podaci se šalju automatski, bez ličnih podataka, da bismo dodali podršku." : nil
+        Support.autoReportOn ? "Kada macOS ne prepozna čitač, tehnički podaci o čitaču se šalju automatski, bez ličnih podataka, da bismo dodali podršku." : nil
     }
 
     /// Opens the contact form as a reader/card report; technical data is attached when sending.
@@ -368,7 +372,7 @@ struct Prompt: View {
             Image(systemName: symbol)
                 .font(.system(size: 44, weight: .light))
                 .foregroundStyle(tint)
-                .symbolEffect(.pulse, options: .repeating, isActive: pulse)
+                .pulseEffect(pulse)
                 .frame(width: 104, height: 104)
                 .background(Circle().fill(tint.opacity(0.1)))
                 .padding(.bottom, 6)
@@ -434,6 +438,7 @@ struct DocumentView: View {
                 header
                 VStack(alignment: .leading, spacing: 10) {
                     actions
+                    if !fromHistory && doc.kind != .vehicle && License.shared.allows(.members) { MemberBar(doc: doc) }
                     if !fromHistory && License.shared.allows(.autoPrint) {
                         Toggle(t("Štampaj odmah po čitanju kartice"), isOn: $autoPrint)
                             .toggleStyle(.checkbox).foregroundStyle(.secondary)
@@ -454,7 +459,7 @@ struct DocumentView: View {
                                 FieldRow(field: f, copied: $copied)
                             }
                         }
-                        .background(RoundedRectangle(cornerRadius: 10).fill(.background.secondary))
+                        .background(RoundedRectangle(cornerRadius: 10).fill(.panelFill))
                         .overlay(RoundedRectangle(cornerRadius: 10).stroke(.separator.opacity(0.6), lineWidth: 0.5))
                     }
                 }
@@ -641,7 +646,7 @@ struct CertificatePanel: View {
                 if let c = doc.loginCertificate, pinTries != nil { Divider().padding(.leading, 12) }
                 if let n = pinTries { pinRow(n) }
             }
-            .background(RoundedRectangle(cornerRadius: 10).fill(.background.secondary))
+            .background(RoundedRectangle(cornerRadius: 10).fill(.panelFill))
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(.separator.opacity(0.6), lineWidth: 0.5))
         }
         .task(id: doc.loginCertificate?.notAfter) { await loadReminder() }
@@ -951,7 +956,7 @@ struct Panel<Content: View>: View {
     @ViewBuilder let content: Content
     var body: some View {
         VStack(spacing: 0) { content }
-            .background(RoundedRectangle(cornerRadius: 12).fill(.background.secondary))
+            .background(RoundedRectangle(cornerRadius: 12).fill(.panelFill))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(.separator.opacity(0.6), lineWidth: 0.5))
     }
 }
@@ -1097,7 +1102,7 @@ struct PinView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(t(title)).font(.callout).foregroundStyle(.secondary)
             SecureField(t(""), text: value).textFieldStyle(.roundedBorder).font(.title3.monospacedDigit())
-                .onChange(of: value.wrappedValue) { _, v in
+                .onChangeOf(value.wrappedValue) { _, v in
                     let digits = String(v.filter(\.isNumber).prefix(8))
                     if digits != v { value.wrappedValue = digits }
                 }
@@ -1337,7 +1342,7 @@ struct SignatureGuide: View {
                     row(item)
                 }
             }
-            .background(RoundedRectangle(cornerRadius: 10).fill(.background.secondary))
+            .background(RoundedRectangle(cornerRadius: 10).fill(.panelFill))
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(.separator.opacity(0.6), lineWidth: 0.5))
         }
     }

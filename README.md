@@ -24,7 +24,7 @@ curl -fsSL https://raw.githubusercontent.com/CodeIsVibing/citac-licne-karte-maco
 3. Unesite lozinku Mac-a kada je Terminal zatraži. Dok kucate, slova se ne vide. To je normalno.
 4. Aplikacija **Čitač lične karte** se sama otvara. Posle je nalazite u folderu Applications i u Launchpad-u.
 
-Potreban je macOS 14 (Sonoma) ili noviji, na Apple Silicon ili Intel Mac-u.
+Potreban je macOS 13 (Ventura) ili noviji, na Apple Silicon ili Intel Mac-u (Mac-ovi od 2017. godine).
 
 ## Šta aplikacija radi
 
@@ -46,6 +46,7 @@ Potreban je macOS 14 (Sonoma) ili noviji, na Apple Silicon ili Intel Mac-u.
 - **ePorezi bez programa SmartBox:** prijava i potpis poreskih prijava ličnom kartom dok je aplikacija otvorena. Ako polje za PIN na stranici ostavite prazno, aplikacija traži PIN u svom prozoru.
 - **Vremenski žig:** potpisi dobijaju žig nezavisne službe (RFC 3161), pa vreme potpisa ne zavisi od sata na računaru.
 - **Upiši u formu (⌃⌥V):** u bilo kom programu ili na sajtu kliknite u prvo polje formulara i pritisnite ⌃⌥V. Aplikacija ukuca podatke sa kartice, polje po polje, redom koji sami podesite. Traži dozvolu za Pristupačnost u Podešavanjima sistema, jednom.
+- **Evidencija korisnika:** za teretane, klubove i biblioteke. Posle očitavanja jedan klik upisuje korisnika ili beleži dolazak; aplikacija kaže da li je korisnik nov ili postojeći. Tabela svih korisnika sa fotografijama, pretragom, filterima i statistikom. JMBG se ne čuva.
 - **Obrasci za firme:** identifikacija stranke (sprečavanje pranja novca), otkupni list, pristupnica, prijava kandidata za auto školu, prijava sezonskog radnika, ugovor o privremenim i povremenim poslovima i komisiona prodaja vozila.
 - **Uklanjanje:** Podešavanja > Opšte > „Ukloni aplikaciju sa ovog Mac-a“ briše aplikaciju i sve što je instalirala.
 - **Prijava gosta (eTurista):** podaci sa lične karte gosta redom kojim ih traži forma, kopiranje jednim klikom i plutajući prozor iznad pregledača.

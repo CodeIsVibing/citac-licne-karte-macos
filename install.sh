@@ -10,8 +10,8 @@
 # code 3 in that case, and the app repeats it through the macOS password dialog.
 set -euo pipefail
 
-APP_VERSION="2.24.0"
-APP_SHA="125e0696163c12c6bb11a77ed925cc58dc1dcad16b52c50610e7b9da82c286de"
+APP_VERSION="2.25.0"
+APP_SHA="beec5d194e543f212040c937f864ae47e1ab16923c1d82d062058ed121ac3328"
 REPO="CodeIsVibing/citac-licne-karte-macos"
 ZIP_URL="https://github.com/$REPO/releases/download/v$APP_VERSION/Citac-licne-karte-$APP_VERSION.zip"
 APP_NAME="Čitač lične karte.app"
@@ -25,7 +25,7 @@ fail() { printf '\n\033[31mGreska: %s\033[0m\n' "$*" >&2; exit 1; }
 
 [ "$(uname -s)" = "Darwin" ] || fail "Ova skripta radi samo na macOS-u."
 MACOS_MAJOR="$(sw_vers -productVersion | cut -d. -f1)"
-[ "$MACOS_MAJOR" -ge 14 ] || fail "Potreban je macOS 14 (Sonoma) ili noviji."
+[ "$MACOS_MAJOR" -ge 13 ] || fail "Potreban je macOS 13 (Ventura) ili noviji."
 
 IS_ROOT=0; [ "$(id -u)" = "0" ] && IS_ROOT=1
 # The person at the Mac owns the app, also when the app runs this script as root.

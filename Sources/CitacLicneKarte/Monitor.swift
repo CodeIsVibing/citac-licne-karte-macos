@@ -110,17 +110,16 @@ final class CardMonitor: ObservableObject {
     }
 
     private func slotChanged(_ st: TKSmartCardSlot.State) {
+        // A card just went in (the slot was empty): the app comes in front of other apps
+        if st == .probing || st == .validCard, state == .waitingForCard || state == .noReader { MainWindow.cardInserted() }
         switch st {
         // Card or reader removed: clear the right side, the read list stays in the sidebar
         case .missing: generation += 1; current = nil; pinTries = nil; state = .noReader
         case .empty: generation += 1; current = nil; pinTries = nil; state = .waitingForCard
         case .probing: state = .reading(.detect)
         case .muteCard:
+            // Usually a card inserted the wrong way: no report (only an unsupported reader is reported)
             state = .unreadableCard
-            // A card inserted the wrong way is mute once; the same reader mute again is worth a report
-            let key = "mute|\(readerName)", seen = UserDefaults.standard.integer(forKey: key) + 1
-            UserDefaults.standard.set(seen, forKey: key)
-            if seen >= 2 { Support.autoReport(key, "Kartica ne odgovara u čitaču „\(readerName)“ (više puta).", monitor: self) }
         case .validCard: readNow()
         @unknown default: break
         }
@@ -160,9 +159,6 @@ final class CardMonitor: ObservableObject {
             }
             guard gen == generation else { return }
             state = .failed(lastError?.localizedDescription ?? "Čitanje nije uspelo.")
-            if case CardError.unknownCard(let atrHex)? = lastError {
-                Support.autoReport("unknown|\(atrHex)", "Kartica nije prepoznata (ATR \(atrHex)), čitač „\(readerName)“.", monitor: self)
-            }
         }
     }
 

@@ -21,6 +21,8 @@ final class AutoType: ObservableObject {
     @Published var enabled: Bool { didSet { UserDefaults.standard.set(enabled, forKey: "autoTypeEnabled"); register() } }
     @Published private(set) var trusted = AXIsProcessTrusted()
     @Published var lastEvent: String?
+    /// When ⌃⌥V last typed: while the user works in another program, card insertion does not pull the app in front.
+    private(set) var lastTyped: Date?
 
     private weak var monitor: CardMonitor?
     private var hotKey: EventHotKeyRef?
@@ -93,6 +95,7 @@ final class AutoType: ObservableObject {
             for ch in t(v) { post(unicode: String(ch)); try? await Task.sleep(for: .milliseconds(6)) }
             if i < vals.count - 1 { post(key: CGKeyCode(useEnter ? kVK_Return : kVK_Tab)); try? await Task.sleep(for: .milliseconds(60)) }
         }
+        lastTyped = Date()
         lastEvent = "Upisano: \(t(doc.fullName)), \(vals.count) \(vals.count == 1 ? "polje" : "polja")."
     }
 

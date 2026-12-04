@@ -79,6 +79,12 @@ Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikaci
 
 ## Sledeće funkcije
 
+### Evidencija korisnika: urađeno u v2.25.0 (ekran „Korisnici“, paket Poslovni)
+
+Za teretane, klubove i biblioteke: posle očitavanja dugme „Unesi korisnika“, aplikacija prepoznaje novog i postojećeg korisnika, beleži dolaske i prikazuje tabelu sa slikama, pretragom, filterima i statistikom. JMBG se ne čuva, korisnik se prepoznaje po njegovom otisku (SHA-256).
+
+- **TODO:** kada se evidencija i obrasci dorade, promeniti naziv „Obrasci“ (u grupi „Za firme“ više nisu samo obrasci).
+
 ### Usluge za firme: urađeno u v2.23.0 (ekran „Obrasci“, paket Poslovni)
 
 Sve koriste podatke koje aplikacija već čita sa lične karte. Kasnije, po povratnim informacijama: tačan raspored polja iz stvarnih obrazaca auto škola i portala za sezonske poslove.
@@ -94,7 +100,7 @@ Sve koriste podatke koje aplikacija već čita sa lične karte. Kasnije, po povr
 
 - **ePorezi bez SmartBox-a: urađeno u v2.20.0, prijava potvrđena na pravom ePorezi 04.12.2026 (Brave).** Potpis prave poreske prijave još nije proveren: proverava se prvi put kada korisnik bude imao pravu prijavu za podnošenje (probni obrazac se ne potpisuje jer se potpisan podnosi). Lokalni WebSocket server (127.0.0.1:17165/20806/65097, samo poreklo eporezi.purs.gov.rs i test.purs.gov.rs), XML-DSig potpis (C14N, RSA-SHA256, enveloped) kvalifikovanim sertifikatom. Provereno: protokol bez PIN-a, potpis XML-a test ključem nezavisno potvrđen (signxml), izmena dokumenta se otkriva. Prava prijava na ePorezi sa PIN-om: samo kad je brojač 3. Safari možda blokira ws:// sa https stranice; tada Chrome ili Brave.
 - **APR bez NexU-a: preskočeno (03.12.2026).** APR ima zvaničan NexU-APR za macOS (2.06, dmg na aplikacije3.apr.gov.rs/ElektronskoPotpisivanje). APR razgovara sa njim preko HTTPS-a na localhost:9889 (`/rest/apr/status`, `/rest/apr/sign`, XAdES-BASELINE-B, dokument preuzima i šalje sam NexU). Zamena bi tražila upis sopstvenog root sertifikata u Keychain i XAdES potpis, a ne može da se proveri bez pravog APR postupka.
-- **CROSO:** potpis dokumenata traži posebnu aplikaciju; isti pristup kao APR.
+- **CROSO:** potpis ide preko njihove aplikacije Security Tray (lokalni servis na localhost:9877, uputstvo „Problemi sa aplikacijom“ na croso.gov.rs). Na Mac-u radi samo prijava preko eID.gov.rs. Zamena kao kod SmartBox-a traži snimak saobraćaja sa Windows računara na kom Security Tray radi, uz korisnika koji ima pravu CROSO prijavu.
 - **PKS kartice:** čitanje sertifikata (ATR „SCE 8.0-C1V0“ je isti kao kod jedne vrste zdravstvene knjižice, pa se razlikuju po aplikacijama na kartici). Treba PKS kartica za test.
 - **Kvalifikovani vremenski žig (Pošta):** sada se koristi besplatan DigiCert/FreeTSA žig (nije kvalifikovan u Srbiji). Kvalifikovani žig Pošte se plaća; opcija za Poslovni paket.
 
@@ -120,11 +126,11 @@ Izvori: prijave korisnika za Baš Čelik i srb-id-pkcs11 na GitHub-u, App Store 
 - Najčešće žalbe: instalacija na Mac-u za ljude koji nisu programeri (nepotpisan program, kompajliranje), kartice koje se ne čitaju (nove lične karte, stranci, knjižice, nove saobraćajne), različit MUP softver za kartice pre i posle 18.08.2014, ePorezi na Mac-u (do decembra 2024. samo Windows; SmartBox sada postoji i za macOS), PIN za ePoreze prolazi kroz stranicu, ConsentID nepraktičan za firme, Acrobat na Mac-u ne vidi sertifikat.
 - Urađeno posle istraživanja (v2.24.0): „Upiši u formu“ (⌃⌥V, Poslovni), unos PIN-a za ePoreze u prozoru aplikacije kada je polje na stranici prazno, prednosti u README-u.
 - Otvoreno:
-  - **CROSO potpisivanje:** traži njihovu aplikaciju; može samo uz korisnika koji ima CROSO postupak (snimiti protokol pa ga zameniti, kao SmartBox).
+  - **CROSO potpisivanje:** Security Tray (localhost:9877). Može samo uz korisnika koji ima CROSO postupak i Windows računar (snimiti protokol pa ga zameniti, kao SmartBox).
   - **Provera na pravim karticama:** lična karta za strance, nova saobraćajna, starije knjižice (`--probe`).
   - **Lokalni API za web sisteme firmi** (hotelski programi, rent-a-car): HTTP na 127.0.0.1 sa listom dozvoljenih sajtova. Tek kada neka firma zatraži integraciju; do tada „Upiši u formu“ pokriva potrebu.
   - **Sertifikati sa saobraćajne i knjižice:** potvrda da podaci nisu menjani (potpis izdavaoca). Treba prava saobraćajna za test.
-  - **macOS 13 (Ventura):** oko 100 izmena u interfejsu (onChange, symbolEffect, SettingsLink), dodaje Mac-ove iz 2017. Čeka odluku.
+  - **macOS 13 (Ventura): urađeno u v2.25.0** (Compat.swift). Nije provereno na Mac-u sa Ventura sistemom.
   - **Windows verzija:** većina žalbi na državni softver dolazi sa Windows-a. Strateška odluka, nije planirano.
 
 ## Druge upotrebe čitača i kartice

@@ -862,7 +862,7 @@ struct ContractView: View {
                 draft.start(ContractTemplate.vehicleSale); draft.take(d)
             }
         }
-        .onChange(of: monitor.state) { _, s in
+        .onChangeOf(monitor.state) { _, s in
             // each read ends in .read with the new card in `current`
             if draft.template != nil, case .read = s, let d = monitor.current, !draft.parties.values.contains(where: { $0.id == d.id }) {
                 withAnimation(anim) { draft.take(d) }
@@ -962,7 +962,7 @@ struct ContractView: View {
                         Image(systemName: done ? "checkmark" : n.2)
                             .font(.system(size: 14, weight: done ? .bold : .regular))
                             .foregroundStyle(done ? Color.white : active ? Color.brand : Color.secondary)
-                            .contentTransition(.symbolEffect(.replace))
+                            .replaceTransition()
                     }
                     .frame(width: 38, height: 38)
                     Text(t(n.1)).font(.caption.weight(active ? .semibold : .regular))
@@ -992,7 +992,7 @@ struct ContractView: View {
             } else if let done = removeFirst {
                 Image(systemName: "eject")
                     .font(.system(size: 38, weight: .light)).foregroundStyle(.orange)
-                    .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion)
+                    .pulseEffect(!reduceMotion)
                     .frame(width: 96, height: 96).background(Circle().fill(Color.orange.opacity(0.12)))
                 Text(t("Izvadite karticu: \(done.title.lowercased())")).font(.title3.weight(.semibold))
                 Text(t("Upisana je. Kada je izvadite, ubacite \(r.kind == .vehicle ? "saobraćajnu dozvolu" : "ličnu kartu: " + r.title.lowercased())."))
@@ -1012,7 +1012,7 @@ struct ContractView: View {
             } else {
                 Image(systemName: r.kind == .vehicle ? "car.side" : "person.text.rectangle")
                     .font(.system(size: 40, weight: .light)).foregroundStyle(Color.brand)
-                    .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion)
+                    .pulseEffect(!reduceMotion)
                     .frame(width: 96, height: 96).background(Circle().fill(Color.brand.opacity(0.1)))
                 Text(t(r.kind == .vehicle ? "Ubacite saobraćajnu dozvolu" : "Ubacite ličnu kartu: \(r.title.lowercased())"))
                     .font(.title3.weight(.semibold))
@@ -1070,7 +1070,7 @@ struct ContractView: View {
         if draft.companies[r.key] != nil { companyFields(r.key) }
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 10).fill(.background.secondary))
+        .background(RoundedRectangle(cornerRadius: 10).fill(.panelFill))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(.separator.opacity(0.6), lineWidth: 0.5))
         .transition(.opacity.combined(with: .move(edge: .top)))
     }
@@ -1197,7 +1197,7 @@ struct ContractView: View {
         case .amount:
             HStack(spacing: 8) {
                 TextField(t(input.placeholder), text: text).textFieldStyle(.roundedBorder).frame(width: 140)
-                    .onChange(of: text.wrappedValue) { _, v in
+                    .onChangeOf(text.wrappedValue) { _, v in
                         let d = String(v.filter(\.isNumber).prefix(9))
                         if d != v { text.wrappedValue = d }
                     }

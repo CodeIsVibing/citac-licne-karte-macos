@@ -88,10 +88,10 @@ struct GuestFieldList: View {
                         row(item, number: i + 1, isNext: item.id == next)
                     }
                 }
-                .background(RoundedRectangle(cornerRadius: 10).fill(.background.secondary))
+                .background(RoundedRectangle(cornerRadius: 10).fill(.panelFill))
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(.separator.opacity(0.6), lineWidth: 0.5))
                 .onAppear { state.sync(g.id) }
-                .onChange(of: g.id) { _, id in state.sync(id) }
+                .onChangeOf(g.id) { _, id in state.sync(id) }
             } else {
                 Label(t("Ubacite ličnu kartu gosta u čitač."), systemImage: "creditcard")
                     .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
@@ -118,7 +118,7 @@ struct GuestFieldList: View {
                 Spacer(minLength: 6)
                 Image(systemName: done ? "checkmark.circle.fill" : "doc.on.doc")
                     .foregroundStyle(done ? Color.green : isNext ? Color.brand : Color.secondary.opacity(0.6))
-                    .contentTransition(.symbolEffect(.replace))
+                    .replaceTransition()
             }
             .padding(.horizontal, compact ? 10 : 12).padding(.vertical, compact ? 7 : 9)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -191,6 +191,7 @@ struct GuestView: View {
 @MainActor
 enum GuestPanel {
     private static var panel: NSPanel?
+    static var isVisible: Bool { panel?.isVisible == true }
 
     final class FirstClickHost<V: View>: NSHostingView<V> {
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }

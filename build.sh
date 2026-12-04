@@ -42,7 +42,7 @@ rm -rf "$(dirname "$ICONSET")"
 APPEX="$APP/Contents/PlugIns/CitacToken.appex"
 mkdir -p "$APPEX/Contents/MacOS"
 for arch in arm64 x86_64; do
-  swiftc -O -parse-as-library -module-name CitacToken -target $arch-apple-macos14 \
+  swiftc -O -parse-as-library -module-name CitacToken -target $arch-apple-macos13 \
     -Xlinker -e -Xlinker _NSExtensionMain -framework CryptoTokenKit \
     Extension/Token.swift -o ".build/CitacToken-$arch"
 done
@@ -53,7 +53,7 @@ sed "s/__VERSION__/$VERSION/g" Extension/Info.plist > "$APPEX/Contents/Info.plis
 HELPER="$APP/Contents/Helpers/citac-licne-karte-macos-card-watcher"
 mkdir -p "$APP/Contents/Helpers"
 for arch in arm64 x86_64; do
-  swiftc -O -target $arch-apple-macos14 -framework CryptoTokenKit -framework AppKit \
+  swiftc -O -target $arch-apple-macos13 -framework CryptoTokenKit -framework AppKit \
     Helper/CardWatcher.swift -o ".build/card-watcher-$arch"
 done
 lipo -create .build/card-watcher-arm64 .build/card-watcher-x86_64 -output "$HELPER"

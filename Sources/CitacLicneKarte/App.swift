@@ -82,6 +82,7 @@ struct CitacApp: App {
                 .environmentObject(monitor)
                 .environmentObject(updater)
                 .frame(minWidth: 820, minHeight: 560)
+                .background(WindowMemory())
         }
         .defaultSize(width: 980, height: 680)
         .commands {
@@ -122,7 +123,7 @@ enum About {
         github.com/\(Repo.slug)
         """, attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor])
         NSApp.orderFrontStandardAboutPanel(options: [.credits: credits, .applicationName: "Čitač lične karte"])
-        NSApp.activate()
+        NSApp.activate(ignoringOtherApps: true)
     }
 }
 
@@ -262,6 +263,19 @@ enum SelfTest {
                 try? pdf.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(tpl.id).pdf"))
             }
         }
+        // Member registry: new, then a visit, the same visit not twice, kept on disk without the JMBG
+        let mdir = FileManager.default.temporaryDirectory.appendingPathComponent("citac-members-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: mdir) }
+        let ms = MemberStore(dir: mdir), t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        let r1 = ms.register(a, at: t0), r2 = ms.register(a, at: t0.addingTimeInterval(600)), r3 = ms.register(a, at: t0.addingTimeInterval(7200))
+        ok(r1.1 == .new && r2.1 == .alreadyToday && r3.1 == .visit && ms.members.count == 1 && ms.members[0].visitCount == 2, "member visits")
+        let reloaded = MemberStore(dir: mdir)
+        let json = (try? String(contentsOf: mdir.appendingPathComponent("korisnici.json"), encoding: .utf8)) ?? ""
+        ok(reloaded.members.first?.visitCount == 2 && reloaded.find(a) != nil && !json.contains(a.personalNumber), "members saved without JMBG")
+        ok(Member.gender("M") == "Muški" && Member.gender("Ж") == "Ženski" && Member.gender("Muško") == "Muški", "member gender")
+        ok(reloaded.members[0].matches("petrov beograd") && !reloaded.members[0].matches("marija"), "member search")
+        reloaded.delete(reloaded.members[0])
+        ok(MemberStore(dir: mdir).members.isEmpty, "member deleted")
         // Typing into forms: chosen fields in order, dates without the trailing dot
         ok(AutoType.values(a, fields: ["Ime", "JMBG", "Datum rođenja", "LBO"]) == [a.givenName, a.personalNumber, "01.01.1990", ""],
            "auto type values: \(AutoType.values(a, fields: ["Ime", "JMBG", "Datum rođenja", "LBO"]))")

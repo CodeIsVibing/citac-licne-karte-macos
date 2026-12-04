@@ -52,16 +52,16 @@ struct SettingsView: View {
                 Text(t("Tamna")).tag("dark")
             }
             .pickerStyle(.segmented)
-            .onChange(of: appearance) { _, v in Appearance.apply(v) }
+            .onChangeOf(appearance) { _, v in Appearance.apply(v) }
             .help(t("Svetla ili tamna verzija aplikacije. „Kao sistem“ prati podešavanje macOS-a."))
             Toggle(t("Otvori aplikaciju kada se ubaci kartica"), isOn: $openOnCardInsert)
-                .onChange(of: openOnCardInsert) { _, _ in CardWatcherAgent.apply() }
+                .onChangeOf(openOnCardInsert) { _, _ in CardWatcherAgent.apply() }
                 .help(t("Aplikacija se sama otvori čim ubacite karticu u čitač, i kada je bila zatvorena."))
             Section {
-                Toggle(t("Automatski šalji izveštaj o nepoznatom čitaču ili kartici"), isOn: $autoReport)
-                    .help(t("Kada čitač ili kartica nisu prepoznati, šalju se samo tehnički podaci (model čitača, odgovor kartice), nikad lični podaci."))
+                Toggle(t("Automatski šalji izveštaj o nepoznatom čitaču"), isOn: $autoReport)
+                    .help(t("Kada macOS ne prepozna priključen čitač, šalju se samo tehnički podaci o čitaču, nikad lični podaci."))
             } footer: {
-                Text(t("Pomaže nam da dodamo podršku za čitače i kartice koje još ne poznajemo.")).font(.caption).foregroundStyle(.secondary)
+                Text(t("Pomaže nam da dodamo podršku za čitače koje još ne poznajemo.")).font(.caption).foregroundStyle(.secondary)
             }
             Section {
                 Button(t(removing ? "Uklanjam…" : "Ukloni aplikaciju sa ovog Mac-a…"), role: .destructive) { confirmRemove = true }
@@ -108,7 +108,7 @@ struct SettingsView: View {
             Section {
                 Toggle(t("Čuvaj listu očitanih do kraja dana"), isOn: $keepHistory)
                     .disabled(!license.allows(.history))
-                    .onChange(of: keepHistory) { _, _ in HistoryStore.save(monitor.history) }
+                    .onChangeOf(keepHistory) { _, _ in HistoryStore.save(monitor.history) }
                     .help(t("Lista ostaje i kada zatvorite aplikaciju. Na kraju dana se briše sama."))
                 Button(t("Obriši listu očitanih…"), role: .destructive) { confirmClear = true }
                     .disabled(monitor.history.isEmpty)
@@ -130,7 +130,7 @@ struct SettingsView: View {
             Section {
                 Toggle(t("ePorezi bez programa SmartBox"), isOn: $smartBox)
                     .disabled(!license.allows(.ePorezi))
-                    .onChange(of: smartBox) { _, on in if on { SmartBox.shared.start(monitor: monitor) } else { SmartBox.shared.stop() } }
+                    .onChangeOf(smartBox) { _, on in if on { SmartBox.shared.start(monitor: monitor) } else { SmartBox.shared.stop() } }
                     .help(t("Dok je aplikacija otvorena, ePorezi koristi ličnu kartu preko nje, bez programa SmartBox i bez Jave."))
             } footer: {
                 Text(t("Prijava na eUpravu, eFakturu i ostale portale radi u svakom pregledaču, bez podešavanja. Firefox se podešava na ekranu „Prijava na portale“."))

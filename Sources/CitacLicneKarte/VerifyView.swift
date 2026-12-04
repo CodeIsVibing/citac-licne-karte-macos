@@ -112,7 +112,7 @@ struct VerifyView: View {
                 }
             }
         }
-        .background(RoundedRectangle(cornerRadius: 10).fill(.background.secondary))
+        .background(RoundedRectangle(cornerRadius: 10).fill(.panelFill))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(.separator.opacity(0.6), lineWidth: 0.5))
     }
 
