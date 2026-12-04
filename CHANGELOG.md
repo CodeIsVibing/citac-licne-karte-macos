@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.24.0 (2026-12-04)
+
+- **Upiši u formu (paket Poslovni):** u bilo kom programu ili na sajtu kliknite u prvo polje formulara i pritisnite ⌃⌥V. Aplikacija ukuca podatke sa poslednje očitane kartice, polje po polje, sa Tab-om (ili Enter-om) između polja. Polja i njihov redosled se biraju na ekranu „Upiši u formu“, gde postoji i probno polje. Datumi se kucaju bez tačke na kraju. Traži dozvolu za Pristupačnost u Podešavanjima sistema, jednom.
+- **ePorezi, PIN u aplikaciji:** ako polje za PIN na stranici ePorezi ostavite prazno, aplikacija traži PIN u svom prozoru, pa PIN ne prolazi kroz web stranicu.
+- **README:** odeljak „Zašto ova aplikacija“ i opis novih funkcija.
+
 ## v2.23.0 (2026-12-04)
 
 - **Obrasci za firme (paket Poslovni):** novi ekran „Obrasci“ u grupi „Za firme“ sa sedam obrazaca. Podaci sa lične karte se upisuju sami, a naziv firme i ime službenika se pamte za sledeći put.

@@ -4,6 +4,14 @@ Aplikacija za macOS koja čita srpsku ličnu kartu, zdravstvenu knjižicu i saob
 
 Podaci ostaju na vašem Mac-u. Aplikacija ih nigde ne šalje.
 
+## Zašto ova aplikacija
+
+- **Instalacija jednom komandom.** Nema kompajliranja, nema poruke „aplikacija je oštećena“ i nema dodatnih programa.
+- **Jedan program za sve kartice.** Stare i nove lične karte, lične karte za strance, zdravstvene knjižice i saobraćajne dozvole. Ne birate drajver prema datumu izdavanja kartice.
+- **Prijava ličnom kartom u svakom pregledaču**, bez aplikacije ConsentID na telefonu. Pogodno za firme u kojima više ljudi radi na istom računaru.
+- **ePorezi bez programa SmartBox.** PIN može da se unese u prozoru aplikacije, pa ne prolazi kroz web stranicu.
+- **Elektronski potpis PDF-a bez Adobe Acrobat-a**, u formatu koji Acrobat prepoznaje.
+
 ## Instalacija
 
 1. Priključite čitač kartica na Mac.
@@ -33,10 +41,13 @@ Potreban je macOS 14 (Sonoma) ili noviji, na Apple Silicon ili Intel Mac-u.
 - **Prijava na eUpravu i eFakturu** u Safari-ju, Chrome-u, Brave-u i Firefox-u.
 - **Promena PIN-a** lične karte, uz prikaz broja preostalih pokušaja.
 - **Sertifikat i PIN:** na ekranu lične karte piše do kada važi sertifikat za eUpravu i koliko je PIN pokušaja preostalo. Mesec dana pre isteka stiže upozorenje, a dugme „Podseti me pre isteka“ zakazuje obaveštenja u macOS-u.
-- **Potpiši dokumente:** potpis jednog ili više dokumenata sertifikatom sa lične karte, jednim PIN-om, u PAdES formatu koji prepoznaje Adobe. Prima PDF, Word (.docx, .doc), OpenDocument (.odt), RTF, TXT, Markdown i HTML; tekstualni dokumenti se pretvaraju u PDF. Pečat potpisa na poslednjoj strani po izboru. Originali ostaju nepromenjeni, potpisane kopije se čuvaju pored njih. Aplikacija nikad ne troši poslednji PIN pokušaj.
+- **Elektronski potpis:** potpis jednog ili više dokumenata sertifikatom sa lične karte, jednim PIN-om, u PAdES formatu koji prepoznaje Adobe. Prima PDF, Word (.docx, .doc), OpenDocument (.odt), RTF, TXT, Markdown i HTML; tekstualni dokumenti se pretvaraju u PDF. Pečat potpisa na poslednjoj strani po izboru. Originali ostaju nepromenjeni, potpisane kopije se čuvaju pored njih. Aplikacija nikad ne troši poslednji PIN pokušaj.
 - **Ugovori:** kupoprodaja vozila, kupoprodaja stvari, zakup stana, zajam novca, punomoćje, priznanica, kapara, poklon, ovlašćenje za upravljanje vozilom i zapisnik o primopredaji stana. Podaci strana i vozila se upisuju sa kartica, iznos se ispisuje i slovima. Poslednje korišćeni šablon je prvi.
-- **ePorezi bez programa SmartBox:** prijava i potpis poreskih prijava ličnom kartom dok je aplikacija otvorena.
+- **ePorezi bez programa SmartBox:** prijava i potpis poreskih prijava ličnom kartom dok je aplikacija otvorena. Ako polje za PIN na stranici ostavite prazno, aplikacija traži PIN u svom prozoru.
 - **Vremenski žig:** potpisi dobijaju žig nezavisne službe (RFC 3161), pa vreme potpisa ne zavisi od sata na računaru.
+- **Upiši u formu (⌃⌥V):** u bilo kom programu ili na sajtu kliknite u prvo polje formulara i pritisnite ⌃⌥V. Aplikacija ukuca podatke sa kartice, polje po polje, redom koji sami podesite. Traži dozvolu za Pristupačnost u Podešavanjima sistema, jednom.
+- **Obrasci za firme:** identifikacija stranke (sprečavanje pranja novca), otkupni list, pristupnica, prijava kandidata za auto školu, prijava sezonskog radnika, ugovor o privremenim i povremenim poslovima i komisiona prodaja vozila.
+- **Uklanjanje:** Podešavanja > Opšte > „Ukloni aplikaciju sa ovog Mac-a“ briše aplikaciju i sve što je instalirala.
 - **Prijava gosta (eTurista):** podaci sa lične karte gosta redom kojim ih traži forma, kopiranje jednim klikom i plutajući prozor iznad pregledača.
 - **Provera potpisa:** ko je potpisao PDF, kada, i da li je dokument menjan posle potpisa (poređenje strana sa potpisanom verzijom, overa dokumenta). Prepoznaje MUP (lična karta), potpis u oblaku (eID) i Poštu.
 - **Predlog ili poruka:** forma za predloge i izveštaj kada čitač ili kartica nisu prepoznati, šalje se direktno iz aplikacije (Cloudflare Worker u folderu `worker/`). Za nepoznatu karticu ili čitač izveštaj se šalje i automatski, bez ličnih podataka (isključuje se u Podešavanjima).

@@ -651,18 +651,7 @@ final class ContractDraft: ObservableObject {
     func personFields(_ key: String, _ labels: [String]) -> [ContractTemplate.Block] {
         guard let d = parties[key] else { return labels.map { .field($0, "") } }
         return labels.compactMap { label -> ContractTemplate.Block? in
-            let v: String = switch label {
-            case "Prezime": d.surname
-            case "Ime": d.givenName
-            case "Ime i prezime": d.fullName
-            case "JMBG": d.personalNumber
-            case "Mesto rođenja": d.value("Mesto rođenja, opština i država")
-            case "Prebivalište": d.value("Prebivalište", "Prebivalište i adresa stana")
-            case "Državljanstvo": d.kind == .id ? "Republika Srbija" : d.value("Državljanstvo")
-            case "Lični dokument": d.kind.rawValue
-            case "Važi do": d.expiry
-            default: d.value(label)
-            }
+            let v = d.field(label)
             // Foreigners: the same row under its own name; empty optional rows are left out
             if label == "JMBG" && d.kind != .id { return .field("Evidencijski broj stranca", v) }
             if label == "Ime jednog roditelja" && v.isEmpty { return nil }

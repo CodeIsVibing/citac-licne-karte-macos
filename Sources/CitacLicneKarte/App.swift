@@ -262,6 +262,9 @@ enum SelfTest {
                 try? pdf.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(tpl.id).pdf"))
             }
         }
+        // Typing into forms: chosen fields in order, dates without the trailing dot
+        ok(AutoType.values(a, fields: ["Ime", "JMBG", "Datum rođenja", "LBO"]) == [a.givenName, a.personalNumber, "01.01.1990", ""],
+           "auto type values: \(AutoType.values(a, fields: ["Ime", "JMBG", "Datum rođenja", "LBO"]))")
         // The face photo goes into the identification form
         let face = NSImage(size: NSSize(width: 60, height: 80), flipped: false) { r in NSColor.systemTeal.setFill(); r.fill(); return true }
         let jpeg = face.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0)?.representation(using: .jpeg, properties: [:]) }

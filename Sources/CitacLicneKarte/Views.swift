@@ -2,7 +2,7 @@ import SwiftUI
 import UserNotifications
 
 enum Route: Hashable {
-    case live, firefox, pin, signature, verify, sign, guest, contract, forms, contact, license
+    case live, firefox, pin, signature, verify, sign, guest, contract, forms, autoType, contact, license
     case doc(UUID)
 }
 
@@ -49,6 +49,8 @@ struct RootView: View {
                 section("Za firme")
                 SidebarRow(route: .guest, selection: $monitor.route, locked: !license.allows(.guest)) { Label(t("Prijava gosta"), systemImage: "bed.double") }
                     .help(t("Podaci gosta poređani kao u eTurista, za prepisivanje jednim klikom po polju."))
+                SidebarRow(route: .autoType, selection: $monitor.route, locked: !license.allows(.autoType)) { Label(t("Upiši u formu"), systemImage: "keyboard") }
+                    .help(t("Prečica ⌃⌥V kuca podatke sa kartice u bilo koji formular, polje po polje."))
                 SidebarRow(route: .forms, selection: $monitor.route, locked: !license.allows(.forms)) { Label(t("Obrasci"), systemImage: "list.clipboard") }
                     .help(t("Identifikacija stranke, otkupni list, pristupnica, prijava za auto školu, sezonski i povremeni poslovi, komisiona prodaja vozila."))
 
@@ -135,6 +137,7 @@ struct RootView: View {
                 case .guest: GuestView().requires(.guest)
                 case .contract: ContractView().requires(.contracts)
                 case .forms: ContractView(business: true).requires(.forms)
+                case .autoType: AutoTypeView().requires(.autoType)
                 case .contact: ContactView()
                 case .license: LicenseView()
                 case .doc(let id):
@@ -146,6 +149,7 @@ struct RootView: View {
         }
         .task {
             await license.refresh()
+            AutoType.shared.start(monitor: monitor)
             if !CommandLine.arguments.contains("--demo") && license.allows(.ePorezi) { SmartBox.shared.start(monitor: monitor) }
             firefox = await FirefoxStatus.checkInBackground()
             if CommandLine.arguments.contains("--show-login") { monitor.route = .firefox }  // screenshots
@@ -155,6 +159,7 @@ struct RootView: View {
             if CommandLine.arguments.contains("--show-guest") { monitor.route = .guest }
             if CommandLine.arguments.contains("--show-contract") { monitor.route = .contract }
             if CommandLine.arguments.contains("--show-forms") { monitor.route = .forms }
+            if CommandLine.arguments.contains("--show-autotype") { monitor.route = .autoType }
             if CommandLine.arguments.contains("--show-contact") { monitor.route = .contact }
             if CommandLine.arguments.contains("--show-license") { monitor.route = .license }
             await updater.checkIfStale()
@@ -930,7 +935,7 @@ private struct EPoreziSection: View {
             Text(t(!License.shared.allows(.ePorezi) ? "Ova funkcija je u paketu Lični. Bez nje ePorezi i dalje radi sa programom SmartBox."
                    : box.port == nil
                    ? "Uključuje se u Podešavanjima (Cmd + zarez). Tada ePorezi koristi ličnu kartu preko ove aplikacije, bez programa SmartBox i bez Jave."
-                   : "Dok je aplikacija otvorena, ePorezi koristi ličnu kartu preko nje: prijava i potpis poreskih prijava, bez programa SmartBox. PIN unosite na stranici ePorezi; aplikacija nikad ne koristi poslednji pokušaj."))
+                   : "Dok je aplikacija otvorena, ePorezi koristi ličnu kartu preko nje: prijava i potpis poreskih prijava, bez programa SmartBox. PIN unosite na stranici ePorezi. Ako polje za PIN na stranici ostavite prazno, aplikacija ga traži u svom prozoru, pa PIN ne prolazi kroz stranicu. Aplikacija nikad ne koristi poslednji pokušaj."))
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if let e = box.lastEvent {
                 Label(t(e), systemImage: "info.circle").font(.callout).fixedSize(horizontal: false, vertical: true)

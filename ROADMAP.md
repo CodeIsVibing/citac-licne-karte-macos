@@ -113,6 +113,20 @@ Sve koriste podatke koje aplikacija već čita sa lične karte. Kasnije, po povr
 - **ePorezi.** Portal traži aplikaciju Smartbox. Baš Čelik ume da je emulira (`internal/smartbox`).
 - **Čitanje sertifikata:** urađeno u v2.10.0 (rok važenja i brojač PIN-a na ekranu lične karte, podsetnik pre isteka).
 
+## Istraživanje tržišta (04.12.2026)
+
+Izvori: prijave korisnika za Baš Čelik i srb-id-pkcs11 na GitHub-u, App Store (ConsentID 1,7/5), Adobe forum, uputstva eUprave i Poreske uprave.
+
+- Najčešće žalbe: instalacija na Mac-u za ljude koji nisu programeri (nepotpisan program, kompajliranje), kartice koje se ne čitaju (nove lične karte, stranci, knjižice, nove saobraćajne), različit MUP softver za kartice pre i posle 18.08.2014, ePorezi na Mac-u (do decembra 2024. samo Windows; SmartBox sada postoji i za macOS), PIN za ePoreze prolazi kroz stranicu, ConsentID nepraktičan za firme, Acrobat na Mac-u ne vidi sertifikat.
+- Urađeno posle istraživanja (v2.24.0): „Upiši u formu“ (⌃⌥V, Poslovni), unos PIN-a za ePoreze u prozoru aplikacije kada je polje na stranici prazno, prednosti u README-u.
+- Otvoreno:
+  - **CROSO potpisivanje:** traži njihovu aplikaciju; može samo uz korisnika koji ima CROSO postupak (snimiti protokol pa ga zameniti, kao SmartBox).
+  - **Provera na pravim karticama:** lična karta za strance, nova saobraćajna, starije knjižice (`--probe`).
+  - **Lokalni API za web sisteme firmi** (hotelski programi, rent-a-car): HTTP na 127.0.0.1 sa listom dozvoljenih sajtova. Tek kada neka firma zatraži integraciju; do tada „Upiši u formu“ pokriva potrebu.
+  - **Sertifikati sa saobraćajne i knjižice:** potvrda da podaci nisu menjani (potpis izdavaoca). Treba prava saobraćajna za test.
+  - **macOS 13 (Ventura):** oko 100 izmena u interfejsu (onChange, symbolEffect, SettingsLink), dodaje Mac-ove iz 2017. Čeka odluku.
+  - **Windows verzija:** većina žalbi na državni softver dolazi sa Windows-a. Strateška odluka, nije planirano.
+
 ## Druge upotrebe čitača i kartice
 
 - Prijava na državne portale preko eID.gov.rs: eUprava, eFaktura (SEF), APR, CROSO, eZUP i drugi portali koji koriste prijavu kvalifikovanim sertifikatom.

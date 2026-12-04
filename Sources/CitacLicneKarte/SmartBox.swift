@@ -1,3 +1,4 @@
+import AppKit
 import CryptoKit
 import Foundation
 import Network
@@ -262,6 +263,26 @@ final class SmartBox: ObservableObject {
         c.send(content: data, contentContext: ctx, isComplete: true, completion: .idempotent)
     }
 
+    /// The ePorezi page sends the PIN typed on the page. Left empty there, the PIN is asked here,
+    /// in the app's own window, and never passes through the web page.
+    private func localPIN(_ fromPage: String?, purpose: String) throws -> String {
+        let page = (fromPage ?? "").trimmingCharacters(in: .whitespaces)
+        if !page.isEmpty { return page }
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = t("PIN lične karte")
+        a.informativeText = t("Unesite PIN za \(purpose). PIN ostaje na ovom Mac-u i ide samo do kartice.")
+        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 200, height: 24))
+        a.accessoryView = field
+        a.addButton(withTitle: t("U redu"))
+        a.addButton(withTitle: t("Otkaži"))
+        a.window.initialFirstResponder = field
+        guard a.runModal() == .alertFirstButtonReturn, !field.stringValue.isEmpty else {
+            throw AppError("PIN nije unet.")
+        }
+        return field.stringValue
+    }
+
     private func handle(_ data: Data, _ c: NWConnection, _ sid: inout String) async throws {
         guard let msg = try JSONSerialization.jsonObject(with: data) as? [String: Any], let op = msg["operation"] as? String else {
             throw AppError("Neispravan zahtev ePorezi stranice.")
@@ -277,7 +298,7 @@ final class SmartBox: ObservableObject {
         case "GET_TERMINALS":
             send(c, op, ["terminals": monitor.readerName.isEmpty ? [] : [["id": "0", "name": monitor.readerName]]])
         case "GET_CERTIFICATES":
-            let pin = input["pin"] as? String ?? ""
+            let pin = try localPIN(input["pin"] as? String, purpose: "prijavu na ePorezi")
             let signing = try await monitor.withCard { reader -> [[String: String]] in
                 try await reader.verifyPIN(pin)
                 return try await reader.identities().filter { $0.cert.nonRepudiation == true && $0.keyFile != nil }
@@ -287,7 +308,7 @@ final class SmartBox: ObservableObject {
             lastEvent = "ePorezi: PIN prihvaćen."
             send(c, op, ["certificates": signing])
         case "GET_SIGNED_XML":
-            let pin = input["pin"] as? String ?? ""
+            let pin = try localPIN(input["pin"] as? String, purpose: "potpis dokumenta na ePorezima")
             let alias = (input["certificate"] as? [String: Any])?["alias"] as? String ?? ""
             let b64 = (input["xml"] as? String ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "="))
             guard let xml = Data(base64Encoded: b64 + String(repeating: "=", count: (4 - b64.count % 4) % 4)) else {

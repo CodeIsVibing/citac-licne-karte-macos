@@ -48,6 +48,23 @@ struct CardDocument: Identifiable, Hashable, Codable {
         kind == o.kind && personalNumber == o.personalNumber && groups == o.groups
     }
 
+    /// A value by a short label shared by forms and typing ("Ime", "JMBG", "Prebivalište"…);
+    /// other labels are looked up as they appear on the card.
+    func field(_ label: String) -> String {
+        switch label {
+        case "Prezime": surname
+        case "Ime": givenName
+        case "Ime i prezime": fullName
+        case "JMBG": personalNumber
+        case "Mesto rođenja": value("Mesto rođenja, opština i država")
+        case "Prebivalište": value("Prebivalište", "Prebivalište i adresa stana")
+        case "Državljanstvo": kind == .id ? "Republika Srbija" : value("Državljanstvo")
+        case "Lični dokument": kind.rawValue
+        case "Važi do": expiry
+        default: value(label)
+        }
+    }
+
     /// First non-empty value among the given field labels.
     func value(_ labels: String...) -> String {
         let fields = groups.flatMap(\.fields)

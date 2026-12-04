@@ -21,7 +21,7 @@ final class License: ObservableObject {
 
     enum Feature {
         case sign, verify, contracts, pin, reminder, ePorezi          // Lični
-        case batchSign, guest, autoPrint, history, export, forms       // Poslovni
+        case batchSign, guest, autoPrint, history, export, forms, autoType  // Poslovni
         var package: Package {
             switch self {
             case .sign, .verify, .contracts, .pin, .reminder, .ePorezi: .licni
@@ -42,6 +42,7 @@ final class License: ObservableObject {
             case .history: "Lista očitanih"
             case .export: "Izvoz u Excel"
             case .forms: "Obrasci za firme"
+            case .autoType: "Upiši u formu (⌃⌥V)"
             }
         }
     }
@@ -301,7 +302,7 @@ struct LicenseView: View {
                 Divider()
                 ForEach([License.Feature.sign, .verify, .contracts, .pin, .reminder, .ePorezi], id: \.title) { f in row(f.title, "Lični") }
                 Divider()
-                ForEach([License.Feature.batchSign, .guest, .autoPrint, .history, .export, .forms], id: \.title) { f in row(f.title, "Poslovni") }
+                ForEach([License.Feature.batchSign, .guest, .autoPrint, .history, .export, .forms, .autoType], id: \.title) { f in row(f.title, "Poslovni") }
             }
             .font(.callout)
             Text(t("Lični: 1.990 din godišnje, jedan Mac. Poslovni: 5.990 din godišnje po Mac-u, sa popustom od 10% za 3 Mac-a, 20% za 5 i 30% za 10 i više."))
