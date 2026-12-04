@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.26.1 (2026-12-05)
+
+- **Upiši u formu:** izabrana polja se vide u jednom redu, a spisak za uključivanje, isključivanje i redosled polja otvara se dugmetom „Promeni polja“. „Probajte ovde“ je sada „Probno polje“, sa objašnjenjem čemu služi.
+- **Acrobat:** potvrđeno da Acrobat Reader na Mac-u vidi sertifikat sa lične karte preko drajvera aplikacije (Mac Keychain Store).
+
 ## v2.26.0 (2026-12-05)
 
 - **Evidencija članova** (ranije „Korisnici“): na vrhu ekrana je kartica iz čitača, sa fotografijom, imenom i podatkom da li je osoba član. Dok je ekran otvoren, dolazak člana se beleži sam čim se kartica očita, a nova osoba se upisuje dugmetom „Upiši člana“. Upisan ili zabeležen član se odmah označi u tabeli. Dugme sa ekrana kartice je premešteno ovde.

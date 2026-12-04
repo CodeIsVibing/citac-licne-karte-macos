@@ -124,6 +124,7 @@ struct AutoTypeView: View {
     @EnvironmentObject var monitor: CardMonitor
     @ObservedObject private var auto = AutoType.shared
     @State private var sample = ""
+    @State private var editing = false
 
     var body: some View {
         ScrollView {
@@ -160,10 +161,12 @@ struct AutoTypeView: View {
                 .help(t("Većina formulara prelazi na sledeće polje tasterom Tab."))
                 preview
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(t("Probajte ovde")).font(.headline)
-                    TextEditor(text: $sample).font(.body).frame(height: 90)
+                    Text(t("Probno polje")).font(.headline)
+                    Text(t("Da vidite kako prečica radi bez otvaranja drugog programa: kliknite u polje ispod i pritisnite ⌃⌥V. Ovde Tab pravi razmak između podataka, a u pravom formularu prelazi u sledeće polje."))
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    TextEditor(text: $sample).font(.body).frame(height: 70)
                         .overlay(RoundedRectangle(cornerRadius: 6).stroke(.separator))
-                        .help(t("Kliknite ovde i pritisnite ⌃⌥V. U ovom polju Tab pravi razmak između podataka."))
+                        .help(t("Kliknite ovde i pritisnite ⌃⌥V."))
                 }
                 if let e = auto.lastEvent { Text(t(e)).font(.callout).foregroundStyle(.secondary) }
             }
@@ -173,10 +176,27 @@ struct AutoTypeView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in auto.refreshTrust() }
     }
 
-    /// Fields with a checkbox and arrows to move them: the order is the order of the form.
+    /// The chosen fields in one line; "Promeni polja" opens the full list with checkboxes and arrows
+    /// (the order is the order of the form).
     private var fieldList: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(t("Polja koja se upisuju (\(auto.selected.count))")).font(.headline)
+                    Text(t(auto.selected.isEmpty ? "Nijedno polje nije izabrano." : auto.selected.joined(separator: ", ")))
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Button(t(editing ? "Gotovo" : "Promeni polja")) { editing.toggle() }
+                    .buttonStyle(SoftButtonStyle(prominent: false)).fixedSize()
+                    .help(t("Uključite ili isključite polja i poređajte ih redom kojim ih formular traži."))
+            }
+            if editing { fieldRows }
+        }
+    }
+
+    private var fieldRows: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(t("Polja, redom kojim ih formular traži")).font(.headline)
             VStack(spacing: 0) {
                 ForEach(Array(auto.order.enumerated()), id: \.element) { i, f in
                     HStack {
