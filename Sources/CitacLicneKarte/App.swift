@@ -7,9 +7,11 @@ import PDFKit
 struct CitacApp: App {
     @StateObject private var monitor = CardMonitor(demo: CommandLine.arguments.contains("--demo"))
     @StateObject private var updater = Updater()
-    @AppStorage(Script.key) private var cyrillic = false
+    @AppStorage(Script.key) private var cyrillic = true
 
     init() {
+        // Cyrillic is the default script; the qualified certificate is published unless turned off
+        UserDefaults.standard.register(defaults: [Script.key: true, DriverSettings.key: true])
         if CommandLine.arguments.contains("--self-test") { SelfTest.run() }
         if CommandLine.arguments.contains("--probe") { Probe.run() }
         if let i = CommandLine.arguments.firstIndex(of: "--sign-pdf-with-key"), i + 5 < CommandLine.arguments.count { SignCLI.run(Array(CommandLine.arguments[(i + 1)...])) }
@@ -72,6 +74,7 @@ struct CitacApp: App {
         NSApplication.shared.setActivationPolicy(.regular)
         MainActor.assumeIsolated { Appearance.apply() }
         TokenDriverRegistration.register()
+        DriverSettings.setPublishSigning(UserDefaults.standard.bool(forKey: DriverSettings.key))
         if !CommandLine.arguments.contains("--demo") { CardWatcherAgent.apply() }
     }
 
@@ -100,8 +103,6 @@ struct CitacApp: App {
                 }
                 .keyboardShortcut("e")
                 .disabled(monitor.history.isEmpty || !License.shared.allows(.export))
-                Toggle(t("Ćirilica"), isOn: $cyrillic)
-                    .keyboardShortcut("l", modifiers: [.command, .shift])
             }
         }
         Settings {
@@ -311,6 +312,19 @@ enum SelfTest {
         unz.arguments = ["-p", outDocx.path, "word/document.xml"]; unz.standardOutput = pipe; try? unz.run(); unz.waitUntilExit()
         let outXML = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         ok(marks == [] && outXML.contains(a.givenName) && !outXML.contains("{{"), "word docx end to end")
+        for c in [false, true] {
+            let sample = wdir.appendingPathComponent("sample-\(c).docx"), out = wdir.appendingPathComponent("sample-out-\(c).docx")
+            try? WordTemplate.writeSample(contract: c, to: sample)
+            if let dir = ProcessInfo.processInfo.environment["CITAC_DUMP_FORMS"] {
+                try? FileManager.default.copyItem(at: sample, to: URL(fileURLWithPath: dir).appendingPathComponent("primer-\(c ? "ugovor" : "izjava").docx"))
+            }
+            let left = try? WordTemplate.make(template: sample, output: out, values: WordTemplate.values(a))
+            let u = Process(), pp = Pipe(); u.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+            u.arguments = ["-p", out.path, "word/document.xml"]; u.standardOutput = pp; try? u.run(); u.waitUntilExit()
+            let x = String(decoding: pp.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            ok(left == [] && x.contains(a.personalNumber) && !x.contains("{{") && (c ? x.contains("UGOVOR") : x.contains("IZJAVA")), "sample template \(c)")
+        }
+        ok(WordTemplate.keepingMarks("Ime {{ime}}") == "Ime {{ime}}", "marks kept")
         try? FileManager.default.removeItem(at: wdir)
         // Vehicle registry: new vehicle, a visit with km and work, kept by VIN, plate search ignores spaces, CSV without JMBG
         let car = CardDocument(kind: .vehicle, givenName: "BG123AB", surname: "ŠKODA OCTAVIA", personalNumber: "TMBJJ7NE0J0123456", photo: nil, expiry: "",
@@ -536,6 +550,11 @@ enum SelfTest {
             check(Script.cyrillic("Prijava u Safari-ju preko eid.gov.rs i ConsentID, fajl test.pdf") == "Пријава у Safari-ју преко eid.gov.rs и ConsentID, фајл test.pdf",
                   "cyrillic keeps names \(Script.cyrillic("Prijava u Safari-ju preko eid.gov.rs i ConsentID, fajl test.pdf"))")
             check(Script.cyrillic("u Finderu") == "у Finderu" && Script.cyrillic("Mobilna") == "Мобилна", "inflected name \(Script.cyrillic("u Finderu"))")
+            check(HistoryView.cards(1) == "kartica" && HistoryView.cards(3) == "kartice" && HistoryView.cards(12) == "kartica" && HistoryView.cards(22) == "kartice", "card plural")
+            check(Script.cyrillic("Tablice BG123AB, šasija TMBJJ7NE0J0123456") == "Таблице BG123AB, шасија TMBJJ7NE0J0123456", "codes stay")
+            check(Script.value(Field(label: "Model", value: "OCTAVIA")) == "OCTAVIA", "model stays")
+            check(Script.cyrillic("LibreOffice, iPhone i GitHub") == "LibreOffice, iPhone и GitHub", "camel names stay Latin")
+            check(Script.cyrillic("fajl (.pdf) ili .docx, 15 EUR") == "фајл (.pdf) или .docx, 15 EUR", "extensions stay \(Script.cyrillic("fajl (.pdf) ili .docx, 15 EUR"))")
             check(Script.cyrillic("eUprava") == "еУправа" && Script.latin(Script.cyrillic("Ljubav i džem")) == "Ljubav i džem", "round trip")
             check(CardReader.padPIN("1234") == [0x31, 0x32, 0x33, 0x34, 0, 0, 0, 0], "pin pad")
             check(!CardReader.validPIN("12a4") && CardReader.validPIN("1234") && !CardReader.validPIN("123456789"), "pin validation")

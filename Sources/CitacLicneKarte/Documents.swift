@@ -87,6 +87,8 @@ struct CardDocument: Identifiable, Hashable, Codable {
     }
 
     var fullName: String { [givenName, surname].filter { !$0.isEmpty }.joined(separator: " ") }
+    /// The name for t(): a vehicle's plate, make and model stay as written in either script.
+    var shownName: String { kind == .vehicle ? verbatim(fullName) : fullName }
 
     /// Days until expiry, nil when the card has no usable date.
     var daysLeft: Int? {
@@ -350,10 +352,19 @@ enum Script {
         "ConsentID", "Excel", "CSV", "PDF", "PAdES", "CMS", "eID", "ID", "CA", "OK", "Cmd", "Launchpad", "Terminal",
         "System", "Settings", "Notifications", "Always", "Allow", "Shut", "Down", "Preview", "SEF", "RFZO", "Mobi", "SMS",
         "Auth", "Sign", "OpenDocument", "RTF", "HTML", "doc", "docx", "odt", "rtf", "html", "USB", "SmartBox", "Acrobat",
+        "Apple", "Google", "Microsoft", "Office", "Pages", "Numbers", "Keynote", "Outlook", "Gmail", "Touch", "Face",
+        "LibreOffice", "Library", "LaunchAgents", "Enter", "Tab", "Esc", "Option", "Control", "Shift", "Return",
+        "Email", "EUR", "USD", "RSD", "UUID", "URL", "QR", "NFC", "PKCS", "API", "TLS", "IBAN", "BIC", "DigiCert", "FreeTSA",
+        "pdf", "csv", "zip", "dmg", "pkg", "png", "jpg", "jpeg", "heic", "cer", "crt", "pem", "p12", "pfx", "xml", "txt", "xlsx",
     ]
 
     /// Text in the script the user picked. Card data is converted too.
     static func ui(_ s: String) -> String { isCyrillic ? cyrillic(s) : latin(s) }
+
+    /// Vehicle card fields that stay as written in either script: make, model, plate and codes are Latin names.
+    static let keptFields: Set<String> = ["Registarska oznaka", "Marka", "Model", "Tip", "Kategorija", "Broj šasije", "Broj motora",
+                                          "Homologacijska oznaka", "Serijski broj", "Broj saobraćajne"]
+    static func value(_ f: Field) -> String { keptFields.contains(f.label) ? f.value : ui(f.value) }
 
     /// Serbian Cyrillic to Latin (Љ Њ Џ become LJ NJ DŽ inside upper-case words).
     static func latin(_ s: String) -> String {
@@ -385,7 +396,9 @@ enum Script {
         var out = "", word = "", chunk = ""
         func flushWord() {
             if word.isEmpty { return }
-            let foreign = keepLatin.contains(word) || word.lowercased().contains(where: { "qwxy".contains($0) })
+            let camel = word.dropFirst().contains(where: \.isUppercase) && word.contains(where: \.isLowercase)
+                && !(word.first == "e" && word.dropFirst().first?.isUppercase == true)
+            let foreign = keepLatin.contains(word) || camel || word.lowercased().contains(where: { "qwxy".contains($0) })
                 || keepLatin.contains { $0.count >= 5 && word.hasPrefix($0) && word.count - $0.count <= 3 }   // Finderu, Safariju
             out += foreign ? word : convert(word)
             word = ""
@@ -393,6 +406,8 @@ enum Script {
         func flushChunk() {
             // A chunk is a run without spaces: keep addresses, files and e-mail as they are.
             let isAddress = chunk.contains("/") || chunk.contains("@") || chunk.range(of: #"[A-Za-z]\.[A-Za-z]"#, options: .regularExpression) != nil
+                || chunk.range(of: #"(^|[^A-Za-z])\.[a-z0-9]{2,5}\b"#, options: .regularExpression) != nil
+                || chunk.range(of: #"[A-Za-z]"#, options: .regularExpression) != nil && chunk.range(of: #"[0-9]"#, options: .regularExpression) != nil   // BG123AB, VIN
             if isAddress { out += chunk } else {
                 for c in chunk {
                     if c.isLetter, c.unicodeScalars.allSatisfy({ $0.value < 0x0400 }) { word.append(c) } else { flushWord(); out.append(c) }

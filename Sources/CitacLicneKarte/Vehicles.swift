@@ -591,7 +591,7 @@ struct VehiclesView: View {
                 let v = item.vehicle
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(t(v.plate + " · " + v.makeModel + (v.owner.isEmpty ? "" : " · " + v.owner))).fontWeight(.medium).lineLimit(1)
+                        Text(verbatim(v.plate + " · " + v.makeModel) + t(v.owner.isEmpty ? "" : " · " + v.owner)).fontWeight(.medium).lineLimit(1)
                         Text(t(item.reason)).font(.callout).foregroundStyle(item.days < 0 ? .red : item.days <= 7 ? .orange : .secondary)
                     }
                     Spacer()
@@ -651,8 +651,8 @@ struct VehiclesView: View {
 
     private var table: some View {
         Table(shown, selection: $selection, sortOrder: $sort) {
-            TableColumn(t("Tablice"), value: \.plate) { v in Text(t(v.plate)).fontWeight(.medium) }.width(min: 64, ideal: 70)
-            TableColumn(t("Vozilo"), value: \.make) { v in Text(t(v.makeModel)).help(t(v.makeModel + (v.year.isEmpty ? "" : ", \(v.year).") + " Dolazaka: \(v.visitCount)")) }.width(min: 90, ideal: 125)
+            TableColumn(t("Tablice"), value: \.plate) { v in Text(v.plate).fontWeight(.medium) }.width(min: 64, ideal: 70)
+            TableColumn(t("Vozilo"), value: \.make) { v in Text(v.makeModel).help(verbatim(v.makeModel) + t((v.year.isEmpty ? "" : ", \(v.year).") + " Dolazaka: \(v.visitCount)")) }.width(min: 90, ideal: 125)
             TableColumn(t("Vlasnik"), value: \.owner) { v in Text(t(v.owner)) }.width(min: 80, ideal: 86)
             TableColumn(t("Telefon"), value: \.phone) { v in Text(v.phone).monospacedDigit() }.width(min: 80, ideal: 84)
             TableColumn(t("Poslednji put"), value: \.lastVisit) { v in Text(ContractText.date(v.lastVisit)) }.width(90)
@@ -687,7 +687,7 @@ struct VehicleDetail: View {
     var body: some View {
         HStack(alignment: .top, spacing: 20) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(t(vehicle.plate + " · " + vehicle.makeModel)).font(.title3.weight(.semibold))
+                Text(vehicle.plate + " · " + vehicle.makeModel).font(.title3.weight(.semibold))
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 4) {
                     row("Godina", vehicle.year); row("Boja", vehicle.color); row("Gorivo", vehicle.fuel); row("Broj šasije", vehicle.id)
                     row("Vlasnik", vehicle.owner); row("Adresa", vehicle.ownerAddress); row("Upisano", ReaderMember.when(vehicle.created))

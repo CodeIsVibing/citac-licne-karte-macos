@@ -107,7 +107,7 @@ Sve koriste podatke koje aplikacija već čita sa lične karte. Kasnije, po povr
 
 ### Preskočeno (ne može da se uradi)
 
-- **Oružni list i dozvola za nošenje oružja:** sadržaj kartice nije javno poznat i nemamo karticu.
+- **Oružni list i dozvola za nošenje oružja:** sadržaj kartice nije javno poznat i nemamo karticu. Plan rada i istraživanje (05.12.2026): [TODO-ORUZNI-LIST.md](TODO-ORUZNI-LIST.md).
 - **Izabrani lekar:** nije zapisan na zdravstvenoj knjižici; vidi se samo uz prijavu na državni zdravstveni portal.
 - **Overa knjižice preko RFZO-a:** RFZO nema javni API; postojeća rešenja koriste nedokumentovani ključ sa njihove stranice.
 

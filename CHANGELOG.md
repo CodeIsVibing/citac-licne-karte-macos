@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.31.0 (2026-12-05)
+
+- **Ćirilica je podrazumevano pismo.** Izbor pisma je samo u Podešavanjima (Cmd + zarez), a „Ћирилица“ i „Latinica“ su uvek napisani svojim pismom. Preklopnik pisma je uklonjen sa ekrana kartice i iz menija.
+- **Ikonice u Podešavanjima se više ne gube** kada se pismo promeni dok su Podešavanja otvorena.
+- **„Kvalifikovani sertifikat i u drugim programima“ je uključen podrazumevano**, pa Acrobat i LibreOffice odmah vide sertifikat za kvalifikovani potpis.
+- **Veći pregled očitanih:** klik na „Očitano“ u bočnoj traci otvara tabelu svih kartica očitanih danas, sa pretragom, otvaranjem dvoklikom, uklanjanjem, izvozom u Excel i pražnjenjem liste.
+- **Ćirilica ne prevodi imena:** nazivi programa (LibreOffice, iPhone, GitHub), ekstenzije fajlova (.pdf, .docx), valute (EUR, RSD), tablice, broj šasije, marka i model vozila ostaju napisani kao u originalu.
+- **Primer Word šablona za preuzimanje:** dugme „Preuzmi primer…“ čuva jednostavan .docx (izjava za obrasce, ugovor o pružanju usluga za ugovore), dodaje ga na spisak i otvara za izmenu. Sopstveni Word šabloni sada postoje i na ekranu „Ugovori“, sa posebnim spiskom.
+- **„Obrasci“ su u delu „Za firme“** u bočnoj traci, jer su deo paketa Poslovni.
+
 ## v2.30.0 (2026-12-05)
 
 - **Radni nalog** (Obrasci za firme), za auto servise i vulkanizere: vozilo sa saobraćajne ili iz evidencije vozila, klijent (vlasnik sa saobraćajne se upisuje sam), telefon, kilometraža, prijavljeni kvar, izvršeni radovi, ugrađeni delovi, cena rada i delova sa zbirom. Broj naloga raste sam od poslednjeg odštampanog. Prazna polja ostaju kao linije za upis rukom. Potpisuju klijent i serviser.

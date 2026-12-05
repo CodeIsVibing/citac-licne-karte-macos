@@ -16,13 +16,13 @@ enum Appearance {
 struct SettingsView: View {
     @EnvironmentObject var monitor: CardMonitor
     @ObservedObject private var license = License.shared
-    @AppStorage(Script.key) private var cyrillic = false
+    @AppStorage(Script.key) private var cyrillic = true
     @AppStorage("openOnCardInsert") private var openOnCardInsert = true
     @AppStorage("keepHistory") private var keepHistory = true
     @AppStorage(Output.autoPrintKey) private var autoPrint = false
     @AppStorage(Support.autoReportKey) private var autoReport = true
     @AppStorage(SmartBox.enabledKey) private var smartBox = true
-    @AppStorage(DriverSettings.key) private var publishSigning = false
+    @AppStorage(DriverSettings.key) private var publishSigning = true
     @AppStorage(Appearance.key) private var appearance = "system"
     @State private var confirmClear = false
     @State private var confirmRemove = false
@@ -31,19 +31,18 @@ struct SettingsView: View {
 
     var body: some View {
         TabView {
-            general.tabItem { Label(t("Opšte"), systemImage: "gearshape") }
-            reading.tabItem { Label(t("Čitanje i štampa"), systemImage: "printer") }
-            portals.tabItem { Label(t("Portali"), systemImage: "globe") }
+            general.id(cyrillic).tabItem { Label(t("Opšte"), systemImage: "gearshape") }
+            reading.id(cyrillic).tabItem { Label(t("Čitanje i štampa"), systemImage: "printer") }
+            portals.id(cyrillic).tabItem { Label(t("Portali"), systemImage: "globe") }
         }
         .frame(width: 520)
-        .id(cyrillic)
     }
 
     private var general: some View {
         Form {
             Picker(t("Pismo"), selection: $cyrillic) {
-                Text(t("Latinica")).tag(false)
-                Text(t("Ćirilica")).tag(true)
+                Text(verbatim: "Ћирилица").tag(true)
+                Text(verbatim: "Latinica").tag(false)
             }
             .pickerStyle(.segmented)
             .help(t("Pismo cele aplikacije, štampe, PDF-a i ugovora. Podaci sa kartice se prikazuju istim pismom."))

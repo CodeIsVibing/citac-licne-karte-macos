@@ -2,7 +2,7 @@ import SwiftUI
 import UserNotifications
 
 enum Route: Hashable {
-    case live, firefox, pin, signature, verify, sign, guest, contract, forms, autoType, members, vehicles, contact, license
+    case live, firefox, pin, signature, verify, sign, guest, contract, forms, autoType, members, vehicles, contact, license, history
     case doc(UUID)
 }
 
@@ -47,9 +47,9 @@ struct RootView: View {
                     .help(t("Proverava ko je potpisao PDF, da li potpis važi i da li je dokument menjan posle potpisa."))
                 SidebarRow(route: .contract, selection: $monitor.route, locked: !license.allows(.contracts)) { Label(t("Ugovori"), systemImage: "doc.text") }
                     .help(t("Ugovori između dve strane (kupoprodaja vozila ili stvari, zakup stana, zajam novca, priznanica): podaci sa kartica se upisuju sami."))
-                SidebarRow(route: .forms, selection: $monitor.route, locked: !license.allows(.forms)) { Label(t("Obrasci za firme"), systemImage: "list.clipboard") }
-                    .help(t("Identifikacija stranke, otkupni list, pristupnica, prijava za auto školu, sezonski i povremeni poslovi, komisiona prodaja vozila."))
                 section("Za firme")
+                SidebarRow(route: .forms, selection: $monitor.route, locked: !license.allows(.forms)) { Label(t("Obrasci"), systemImage: "list.clipboard") }
+                    .help(t("Identifikacija stranke, otkupni list, pristupnica, prijava za auto školu, sezonski i povremeni poslovi, komisiona prodaja vozila."))
                 SidebarRow(route: .guest, selection: $monitor.route, locked: !license.allows(.guest)) { Label(t("Prijava gosta"), systemImage: "bed.double") }
                     .help(t("Podaci gosta poređani kao u eTurista, za prepisivanje jednim klikom po polju."))
                 SidebarRow(route: .members, selection: $monitor.route, locked: !license.allows(.members)) { Label(t("Evidencija članova"), systemImage: "person.2") }
@@ -62,8 +62,17 @@ struct RootView: View {
                 if !monitor.history.isEmpty {
                     let shown = monitor.history.filter { $0.matches(query) }
                     HStack {
-                        Text(t(query.isEmpty ? "Očitano (\(monitor.history.count))" : "Pronađeno (\(shown.count))"))
-                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Button { monitor.route = .history } label: {
+                            HStack(spacing: 3) {
+                                Text(t(query.isEmpty ? "Očitano (\(monitor.history.count))" : "Pronađeno (\(shown.count))"))
+                                Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(monitor.route == .history ? Color.brand : .secondary)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(t("Otvori veći pregled svih očitanih kartica"))
                         Spacer()
                         Button(t("Isprazni")) { confirmClear = true }
                             .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)
@@ -77,7 +86,7 @@ struct RootView: View {
                                 SidebarRow(route: .doc(d.id), selection: $monitor.route) {
                                     Label {
                                         VStack(alignment: .leading, spacing: 1) {
-                                            Text(t(d.fullName)).lineLimit(1)
+                                            Text(t(d.shownName)).lineLimit(1)
                                             Text(t(d.kind.rawValue) + " · " + d.readAt.formatted(date: .omitted, time: .shortened)).font(.caption).foregroundStyle(.secondary)
                                         }
                                     } icon: { Image(systemName: d.kind.symbol) }
@@ -147,6 +156,7 @@ struct RootView: View {
                 case .vehicles: VehiclesView().requires(.vehicles)
                 case .contact: ContactView()
                 case .license: LicenseView()
+                case .history: HistoryView().requires(.history)
                 case .doc(let id):
                     if let d = monitor.history.first(where: { $0.id == id }) { DocumentView(doc: d, fromHistory: true) }
                     else { LiveView() }
@@ -173,6 +183,7 @@ struct RootView: View {
             if CommandLine.arguments.contains("--show-vehicles") { monitor.route = .vehicles }
             if CommandLine.arguments.contains("--show-contact") { monitor.route = .contact }
             if CommandLine.arguments.contains("--show-license") { monitor.route = .license }
+            if CommandLine.arguments.contains("--show-history") { monitor.route = .history }
             await updater.checkIfStale()
             // --auto-update: runs the same update as the Ažuriraj button (used to test updates)
             if CommandLine.arguments.contains("--auto-update"), case .available = updater.state {
@@ -435,7 +446,7 @@ struct DocumentView: View {
     let doc: CardDocument
     let fromHistory: Bool
     @EnvironmentObject var monitor: CardMonitor
-    @AppStorage(Script.key) private var cyrillic = false
+    @AppStorage(Script.key) private var cyrillic = true
     @AppStorage(Output.autoPrintKey) private var autoPrint = false
     @State private var copied: String?
     @State private var showGuide = false
@@ -502,7 +513,7 @@ struct DocumentView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(t(doc.kind.rawValue.uppercased())).font(.caption.weight(.semibold)).tracking(0.6).foregroundStyle(.secondary)
-                Text(t(doc.fullName)).font(.system(size: 26, weight: .semibold)).tracking(-0.3)
+                Text(t(doc.shownName)).font(.system(size: 26, weight: .semibold)).tracking(-0.3)
                     .textSelection(.enabled)
                 if !doc.personalNumber.isEmpty {
                     Text(t(doc.personalNumber)).font(.body.monospacedDigit()).foregroundStyle(.secondary).textSelection(.enabled)
@@ -544,13 +555,6 @@ struct DocumentView: View {
             }
             .buttonStyle(SoftButtonStyle()).fixedSize().help(t("Kopiraj sve podatke"))
             Spacer(minLength: compact ? 8 : 16)
-            if !compact { Text(t("Pismo:")).foregroundStyle(.secondary).fixedSize() }
-            Picker(t("Štampa"), selection: $cyrillic) {
-                Text(t(compact ? "Ćir" : "Ćirilica")).tag(true)
-                Text(t(compact ? "Lat" : "Latinica")).tag(false)
-            }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
-            .help(t("Pismo cele aplikacije, štampe i PDF-a. Podaci sa kartice se prikazuju istim pismom."))
             if fromHistory {
                 Button(role: .destructive) { monitor.remove(doc); monitor.route = .live } label: { Image(systemName: "trash") }
                     .buttonStyle(SoftButtonStyle()).fixedSize().help(t("Ukloni sa liste"))
@@ -648,13 +652,13 @@ struct FieldRow: View {
     var body: some View {
         Button {
             NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(t(field.value), forType: .string)
+            NSPasteboard.general.setString(Script.value(field), forType: .string)
             copied = field.label
             Task { try? await Task.sleep(for: .seconds(1.4)); if copied == field.label { copied = nil } }
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(t(field.label)).foregroundStyle(.secondary).frame(width: 190, alignment: .leading)
-                Text(t(field.value)).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                Text(Script.value(field)).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                 Image(systemName: copied == field.label ? "checkmark" : "doc.on.doc")
                     .font(.caption)
                     .foregroundStyle(copied == field.label ? .green : .secondary)
@@ -1445,5 +1449,73 @@ struct SignatureGuide: View {
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 11)
+    }
+}
+
+// MARK: - Read list, large
+
+/// Every card read today in one table: search, open, remove, export. Opened from "Očitano" in the sidebar.
+struct HistoryView: View {
+    @EnvironmentObject var monitor: CardMonitor
+    @State private var query = ""
+    @State private var selection = Set<CardDocument.ID>()
+    @State private var confirmClear = false
+
+    private var shown: [CardDocument] { monitor.history.filter { $0.matches(query) } }
+
+    /// 1 kartica, 2-4 kartice, 5 kartica (21 kartica, 22 kartice, 12 kartica).
+    nonisolated static func cards(_ n: Int) -> String {
+        let d = n % 10, h = n % 100
+        return (2...4).contains(d) && !(12...14).contains(h) ? "kartice" : "kartica"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(t("Očitano danas")).font(.system(size: 26, weight: .semibold)).tracking(-0.3)
+                    Text(t(monitor.history.isEmpty ? "Još nijedna kartica nije očitana."
+                           : "\(monitor.history.count) " + Self.cards(monitor.history.count) + ". Dvoklik otvara karticu. Lista se briše na kraju dana."))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button { Output.save(CSV.make(shown), name: "ocitani-dokumenti", type: "csv") } label: {
+                    Label(t("Izvezi u Excel"), systemImage: "tablecells")
+                }
+                .buttonStyle(SoftButtonStyle()).fixedSize()
+                .disabled(shown.isEmpty || !License.shared.allows(.export))
+                .help(t("Čuva prikazane kartice kao CSV fajl za Excel."))
+                Button(role: .destructive) { confirmClear = true } label: { Label(t("Isprazni listu…"), systemImage: "trash") }
+                    .buttonStyle(SoftButtonStyle()).fixedSize()
+                    .disabled(monitor.history.isEmpty)
+            }
+            TextField(t("Pretraga po imenu, JMBG-u, tablicama…"), text: $query)
+                .textFieldStyle(.roundedBorder)
+            Table(shown, selection: $selection) {
+                TableColumn(t("Vreme")) { d in Text(d.readAt.formatted(date: .omitted, time: .shortened)).monospacedDigit() }
+                    .width(60)
+                TableColumn(t("Ime i prezime")) { d in
+                    Label { Text(t(d.shownName)).lineLimit(1) } icon: { Image(systemName: d.kind.symbol).foregroundStyle(.secondary) }
+                }
+                TableColumn(t("Dokument")) { d in Text(t(d.kind.rawValue)).foregroundStyle(.secondary).lineLimit(1) }
+                    .width(min: 120, ideal: 170)
+                TableColumn(t("Važi do")) { d in Text(d.expiry.isEmpty ? "" : d.expiry).monospacedDigit().foregroundStyle(.secondary) }
+                    .width(90)
+            }
+            .contextMenu(forSelectionType: CardDocument.ID.self) { ids in
+                if let id = ids.first, ids.count == 1 { Button(t("Otvori")) { monitor.route = .doc(id) } }
+                Button(t("Ukloni sa liste"), role: .destructive) {
+                    for d in monitor.history where ids.contains(d.id) { monitor.remove(d) }
+                }
+            } primaryAction: { ids in
+                if let id = ids.first { monitor.route = .doc(id) }
+            }
+        }
+        .padding(28)
+        .confirmationDialog(t("Isprazniti listu očitanih?"), isPresented: $confirmClear) {
+            Button(t("Isprazni listu"), role: .destructive) { monitor.clearHistory() }
+        } message: {
+            Text(t("Svi očitani dokumenti se brišu sa liste i iz ovog Mac-a. Ovo ne može da se vrati."))
+        }
     }
 }
