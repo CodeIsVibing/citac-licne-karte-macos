@@ -311,6 +311,41 @@ enum SelfTest {
         let outXML = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         ok(marks == [] && outXML.contains(a.givenName) && !outXML.contains("{{"), "word docx end to end")
         try? FileManager.default.removeItem(at: wdir)
+        // Vehicle registry: new vehicle, a visit with km and work, kept by VIN, plate search ignores spaces, CSV without JMBG
+        let car = CardDocument(kind: .vehicle, givenName: "BG123AB", surname: "ŠKODA OCTAVIA", personalNumber: "TMBJJ7NE0J0123456", photo: nil, expiry: "",
+                               groups: [FieldGroup(title: "Vozilo", fields: [
+                                   Field(label: "Registarska oznaka", value: "BG123AB"), Field(label: "Marka", value: "ŠKODA"), Field(label: "Model", value: "OCTAVIA"),
+                                   Field(label: "Broj šasije", value: "TMBJJ7NE0J0123456"), Field(label: "Ime", value: "PETAR"),
+                                   Field(label: "Prezime ili naziv", value: "PETROVIĆ"), Field(label: "JMBG / matični broj vlasnika", value: "0101990710020")])])
+        let vdir = FileManager.default.temporaryDirectory.appendingPathComponent("citac-vehicles-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: vdir) }
+        let vs = VehicleStore(dir: vdir)
+        vs.register(car, at: t0, km: "84.250", work: "Mali servis")
+        vs.register(car, at: t0.addingTimeInterval(86400 * 90), km: "91.000", work: "Gume")
+        vs.update(car.personalNumber) { $0.phone = "0601234567" }
+        let vr = VehicleStore(dir: vdir)
+        ok(vr.vehicles.count == 1 && vr.find(car)?.visitCount == 2 && vr.find(car)?.lastKm == "91.000" && vr.find(car)?.owner == "PETAR PETROVIĆ"
+           && vr.find(car)?.phone == "0601234567", "vehicle registry")
+        ok(vr.vehicles[0].matches("bg 123-ab") && vr.vehicles[0].matches("škoda petrović") && !vr.vehicles[0].matches("fiat"), "vehicle search")
+        let vcsv = String(decoding: VehicleStore.csv(vr.vehicles, registration: [car.personalNumber: t0]), as: UTF8.self)
+        let vjson = (try? String(contentsOf: vdir.appendingPathComponent("vozila.json"), encoding: .utf8)) ?? ""
+        ok(vcsv.contains("BG123AB") && vcsv.contains("91.000") && !vjson.contains("0101990710020") && !vcsv.contains("0101990710020"), "vehicle CSV without owner JMBG")
+        ok(String(decoding: VehicleStore.visitsCSV(vr.vehicles), as: UTF8.self).components(separatedBy: "\r\n").count == 3, "vehicle visits CSV")
+        vr.delete(vr.vehicles[0]); ok(VehicleStore(dir: vdir).vehicles.isEmpty, "vehicle deleted")
+        // Registration reminder: days and wording
+        let in10 = Calendar.current.date(byAdding: .day, value: 10, to: Date())!
+        ok(RegistrationReminders.daysLeft(in10) == 10 && RegistrationReminders.status(in10).1 == .orange
+           && RegistrationReminders.status(Date().addingTimeInterval(-86400 * 2)).0.hasPrefix("Registracija je istekla"), "registration status")
+        // Rent-a-car and handover with a vehicle card
+        for tpl in [ContractTemplate.rentACar, ContractTemplate.vehicleHandover] {
+            draft.start(tpl); draft.take(a); draft.take(second); draft.take(car)
+            for i in tpl.inputs where i.kind != .date { if case .choice = i.kind { continue }; draft.values[i.key] = i.kind == .amount ? "150" : "Probni tekst" }
+            let txt = (try? draft.pdf()).flatMap { PDFDocument(data: $0)?.string } ?? ""
+            ok(txt.contains("TMBJJ7NE0J0123456") && txt.contains("Petar") && !txt.contains("\\("), "\(tpl.id) with vehicle: \(txt.prefix(200))")
+            if let dir = ProcessInfo.processInfo.environment["CITAC_DUMP_FORMS"], let pdf = try? draft.pdf() {
+                try? pdf.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(tpl.id)-vozilo.pdf"))
+            }
+        }
         // Typing into forms: chosen fields in order, dates without the trailing dot
         ok(AutoType.values(a, fields: ["Ime", "JMBG", "Datum rođenja", "LBO"]) == [a.givenName, a.personalNumber, "01.01.1990", ""],
            "auto type values: \(AutoType.values(a, fields: ["Ime", "JMBG", "Datum rođenja", "LBO"]))")

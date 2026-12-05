@@ -30,7 +30,7 @@ struct ContractTemplate: Identifiable {
 
     var hasAmount: Bool { inputs.contains { $0.kind == .amount } }
     /// Contracts between two parties, where a party can be a company represented by the person whose card is read.
-    var allowsCompany: Bool { !["receipt", "poa", "drive", "travel", "aml", "buyback", "member", "school", "seasonal"].contains(id) }
+    var allowsCompany: Bool { !["receipt", "poa", "drive", "travel", "aml", "buyback", "member", "school", "seasonal", "rentacar"].contains(id) }
 }
 
 /// A company as a contract party; the card read for the role is its representative's.
@@ -51,9 +51,9 @@ struct Company: Equatable {
 extension ContractTemplate {
     static let all: [ContractTemplate] = [vehicleSale, goodsSale, flatLease, loan, powerOfAttorney,
                                           receipt, deposit, gift, vehicleAuthorization, flatHandover,
-                                          workContract, officeLease, vehicleRental, childTravel]
+                                          workContract, officeLease, vehicleRental, vehicleHandover, childTravel]
     /// "Obrasci za firme" (Poslovni).
-    static let business: [ContractTemplate] = [aml, buyback, membership, drivingSchool, seasonal, temporaryWork, consignment]
+    static let business: [ContractTemplate] = [aml, buyback, membership, drivingSchool, seasonal, temporaryWork, consignment, rentACar]
 
     @MainActor static func closing(_ d: ContractDraft, copies: Int) -> [Block] {
         [.article("Član \(d.articleCount + 1)."),
@@ -238,6 +238,45 @@ extension ContractTemplate {
             b += d.article("Komitent danom potpisivanja ovog ugovora predaje Komisionaru vozilo, ključeve i saobraćajnu dozvolu. Komisionar čuva vozilo pažnjom dobrog privrednika i odgovara za štetu nastalu dok je vozilo kod njega.")
             b += d.article("Komisionar isplaćuje Komitentu postignutu cenu umanjenu za proviziju u roku od 3 dana od prodaje i predaje mu primerak kupoprodajnog ugovora.")
             b += d.article("Ako vozilo ne bude prodato do \(d.date("until")) godine, Komisionar vraća Komitentu vozilo, ključeve i dokumentaciju, bez naknade, osim ako ugovorne strane pisano produže rok.")
+            return b + closing(d, copies: 2)
+        })
+
+    static let rentACar = ContractTemplate(
+        id: "rentacar", title: "Rent-a-car ugovor", symbol: "car.circle",
+        summary: "Najam vozila firme: korisnik sa lične karte, vozilo sa saobraćajne, vozačka, period, cena, depozit i stanje vozila.",
+        roles: [Role(key: "renter", title: "Korisnik"), Role(key: "vehicle", title: "Vozilo", kind: .vehicle, signs: false)],
+        inputs: [Input(key: "firm", label: "Davalac (firma)", placeholder: "npr. Rent Primer doo, Beograd, PIB 100000000", kind: .text, remember: true),
+                 Input(key: "license", label: "Broj vozačke dozvole korisnika", placeholder: "sa vozačke dozvole", kind: .text),
+                 Input(key: "licenseUntil", label: "Vozačka važi do", placeholder: "npr. 15.06.2031.", kind: .text, optional: true),
+                 Input(key: "from", label: "Preuzimanje", kind: .date),
+                 Input(key: "to", label: "Vraćanje", kind: .date),
+                 Input(key: "price", label: "Cena najma za ceo period", placeholder: "npr. 150", kind: .amount),
+                 Input(key: "deposit", label: "Depozit", placeholder: "npr. 300", kind: .amount, optional: true),
+                 Input(key: "km", label: "Kilometraža pri preuzimanju", placeholder: "npr. 84.250", kind: .text),
+                 Input(key: "fuel", label: "Gorivo pri preuzimanju", kind: .choice(["Pun rezervoar", "Tri četvrtine", "Pola", "Četvrtina"])),
+                 Input(key: "limit", label: "Dozvoljena kilometraža", placeholder: "npr. 300 km dnevno, ili neograničeno", kind: .text, optional: true),
+                 Input(key: "abroad", label: "Vožnja u inostranstvu", kind: .choice(["Nije dozvoljena", "Dozvoljena"])),
+                 Input(key: "damage", label: "Oštećenja pri preuzimanju", placeholder: "npr. ogrebotina na zadnjem braniku levo", kind: .longText, optional: true),
+                 Input(key: "staff", label: "Vozilo predaje", placeholder: "ime i prezime zaposlenog", kind: .text, remember: true)],
+        copies: 2,
+        note: "Vozačka dozvola nema čip koji se čita: broj i rok prepišite sa dozvole i proverite da li kategorija odgovara vozilu.",
+        business: true, staff: ("Za davaoca", "staff"),
+        body: { d in
+            d.articleCount = 0
+            var b: [Block] = [.title("UGOVOR O NAJMU VOZILA"),
+                              .intro("zaključen dana \(ContractText.date(d.date)) godine u mestu \(d.place.isEmpty ? "__________" : d.place), između:"),
+                              .para("1. \(d.text("firm")) (u daljem tekstu: Davalac),"), .center("i"),
+                              .para("2. \(d.person("renter")), vozačka dozvola broj \(d.text("license"))\(d.text("licenseUntil").isEmpty ? "" : ", važi do \(d.text("licenseUntil"))") (u daljem tekstu: Korisnik).")]
+            b += d.article("Davalac daje, a Korisnik uzima u najam motorno vozilo sa sledećim podacima: \(d.vehicleText).")
+            b += d.article("Najam traje od \(d.date("from")) do \(d.date("to")) godine. Korisnik preuzima vozilo sa stanjem kilometraže \(d.text("km")) km i gorivom: \(d.text("fuel").lowercased()), ispravno i sa saobraćajnom dozvolom, i vraća ga u istom stanju i sa istom količinom goriva."
+                + (d.text("damage").isEmpty ? " Vozilo pri preuzimanju nema vidljivih oštećenja." : " Vidljiva oštećenja pri preuzimanju: \(d.text("damage").trimmingCharacters(in: CharacterSet(charactersIn: ". ")))."))
+            b += d.article("Cena najma za ceo period iznosi \(d.amount("price")) i plaća se pri preuzimanju vozila."
+                + (d.text("deposit").isEmpty ? "" : " Korisnik pri preuzimanju predaje depozit od \(d.amount("deposit")), koji se vraća po vraćanju vozila bez oštećenja i u ugovorenom roku.")
+                + (d.text("limit").isEmpty ? "" : " Dozvoljena kilometraža: \(d.text("limit")); pređena kilometraža preko toga naplaćuje se po cenovniku Davaoca."))
+            b += d.article("Korisnik upravlja vozilom lično, u skladu sa propisima o bezbednosti saobraćaja, i ne sme ga dati drugom licu na upravljanje. "
+                + (d.text("abroad") == "Dozvoljena" ? "Vožnja van Republike Srbije je dozvoljena; Davalac Korisniku izdaje ovlašćenje za upravljanje vozilom." : "Korisnik ne sme vozilo izvesti iz Republike Srbije bez pisane saglasnosti Davaoca.")
+                + " Kazne za saobraćajne prekršaje učinjene za vreme najma snosi Korisnik.")
+            b += d.article("Štetu na vozilu koju ne pokriva osiguranje, a nastala je krivicom Korisnika, snosi Korisnik. Saobraćajnu nezgodu ili krađu Korisnik prijavljuje policiji i Davaocu bez odlaganja. Za svaki započeti dan kašnjenja sa vraćanjem vozila Korisnik plaća dnevnu cenu najma.")
             return b + closing(d, copies: 2)
         })
 
@@ -498,6 +537,35 @@ extension ContractTemplate {
             return b + closing(d, copies: 2)
         })
 
+    static let vehicleHandover = ContractTemplate(
+        id: "carhandover", title: "Primopredaja vozila", symbol: "arrow.left.arrow.right",
+        summary: "Zapisnik uz najam, prodaju ili servis: kilometraža, gorivo, ključevi, oprema i oštećenja.",
+        roles: [Role(key: "giver", title: "Predaje"), Role(key: "taker", title: "Preuzima"),
+                Role(key: "vehicle", title: "Vozilo", kind: .vehicle, signs: false)],
+        inputs: [Input(key: "time", label: "Vreme primopredaje", placeholder: "npr. 14:30", kind: .text, optional: true),
+                 Input(key: "km", label: "Kilometraža", placeholder: "npr. 84.250", kind: .text),
+                 Input(key: "fuel", label: "Gorivo", kind: .choice(["Pun rezervoar", "Tri četvrtine", "Pola", "Četvrtina", "Rezerva"])),
+                 Input(key: "keys", label: "Broj ključeva", placeholder: "npr. 2", kind: .text),
+                 Input(key: "equipment", label: "Oprema u vozilu", placeholder: "npr. rezervni točak, dizalica, prva pomoć, trougao, prsluk", kind: .longText, optional: true),
+                 Input(key: "damage", label: "Oštećenja", placeholder: "npr. ogrebotina na zadnjem braniku levo", kind: .longText, optional: true)],
+        copies: 2,
+        body: { d in
+            let time = d.text("time").isEmpty ? "" : " u \(d.text("time")) časova"
+            var b: [Block] = [.title("ZAPISNIK O PRIMOPREDAJI VOZILA")]
+            b += d.intro(["giver": "Predavalac", "taker": "Primalac"], verb: "sačinjen")
+            b += [.para("Predavalac predaje, a Primalac preuzima\(time) motorno vozilo sa sledećim podacima: \(d.vehicleText)."),
+                  .field("Stanje kilometraže", d.text("km").isEmpty ? "" : d.text("km") + " km"),
+                  .field("Gorivo", d.text("fuel").lowercased()),
+                  .field("Broj ključeva", d.text("keys")),
+                  .field("Saobraćajna dozvola", "predata uz vozilo"),
+                  .field("Oprema", d.text("equipment").isEmpty ? "prema stanju u vozilu" : d.text("equipment")),
+                  .para(d.text("damage").isEmpty ? "Vozilo je predato bez vidljivih oštećenja."
+                        : "Vidljiva oštećenja pri primopredaji: \(d.text("damage").trimmingCharacters(in: CharacterSet(charactersIn: ". ")))."),
+                  .para("Primalac je vozilo pregledao i potpisom potvrđuje da su podaci u ovom zapisniku tačni."),
+                  .para("Zapisnik je sačinjen u 2 (dva) istovetna primerka, od kojih svaka strana zadržava po jedan.")]
+            return b
+        })
+
     static let childTravel = ContractTemplate(
         id: "travel", title: "Saglasnost za putovanje deteta", symbol: "airplane",
         summary: "Roditelj daje saglasnost da dete putuje u inostranstvo sa drugom osobom.",
@@ -582,7 +650,7 @@ final class ContractDraft: ObservableObject {
         }
         // End dates start ahead of today (a year for leases, less for short arrangements), never equal to the start
         let cal = Calendar.current
-        let ahead: [String: DateComponents] = ["rental": DateComponents(day: 3), "travel": DateComponents(day: 14), "work": DateComponents(month: 1),
+        let ahead: [String: DateComponents] = ["rental": DateComponents(day: 3), "rentacar": DateComponents(day: 3), "travel": DateComponents(day: 14), "work": DateComponents(month: 1),
                                                "seasonal": DateComponents(month: 1), "temp": DateComponents(month: 1), "consign": DateComponents(month: 3)]
         dates = Dictionary(uniqueKeysWithValues: t.inputs.filter { $0.kind == .date }.map { i in
             (i.key, ["to", "until", "due"].contains(i.key)
@@ -792,11 +860,12 @@ enum ContractText {
             p.alignment = align; p.paragraphSpacingBefore = before; p.paragraphSpacing = after; p.lineSpacing = 1.5
             out.append(NSAttributedString(string: t(s) + "\n", attributes: [.font: font(size, bold), .paragraphStyle: p, .foregroundColor: NSColor.black]))
         }
+        var lastArticle: Int?
         for b in blocks {
             switch b {
             case .title(let s): add(s, size: 14, bold: true, align: .center, after: 4)
             case .intro(let s): add(s, align: .center, after: 14)
-            case .article(let s): add(s, bold: true, align: .center, before: 8, after: 4)
+            case .article(let s): lastArticle = out.length; add(s, bold: true, align: .center, before: 8, after: 4)
             case .para(let s): add(s)
             case .center(let s): add(s, align: .center)
             case .field(let label, let value):
@@ -833,9 +902,12 @@ enum ContractText {
                                           attributes: [.font: font(11.5, bold), .paragraphStyle: q, .foregroundColor: NSColor.black]))
         }
         guard !signers.isEmpty else { return out }
+        // The last article stays on the page with the signatures, so they never stand alone
+        let start = lastArticle ?? out.length
         row(signers.map { $0.0.uppercased() }, bold: true, before: 34)
         row(signers.map { _ in "____________________________" }, before: 34)
         row(signers.map(\.1))
+        out.addAttribute(Output.keepTogetherKey, value: true, range: NSRange(location: start, length: out.length - start))
         return out
     }
 }
@@ -848,6 +920,7 @@ struct ContractView: View {
     @EnvironmentObject var monitor: CardMonitor
     @ObservedObject private var draft = ContractDraft.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var showGuide = false
 
     var body: some View {
         ScrollView {
@@ -856,6 +929,7 @@ struct ContractView: View {
             }
             .padding(28).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity)
         }
+        .sheet(isPresented: $showGuide) { OwnershipGuide() }
         .onAppear {
             // --demo-contract: opens the vehicle template with the demo card as seller (screenshots)
             if CommandLine.arguments.contains("--demo-contract"), draft.template == nil, let d = monitor.current {
@@ -1175,7 +1249,12 @@ struct ContractView: View {
             if let note = tpl.note {
                 Label(t(note), systemImage: "info.circle").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            Text(t("Sačuvan PDF možete i elektronski potpisati u „Elektronski potpis“."))
+            if tpl.id == "vehicle" {
+                Button { showGuide = true } label: { Label(t("Promena vlasnika: korak po korak"), systemImage: "list.number") }
+                    .buttonStyle(SoftButtonStyle())
+                    .help(t("Šta prodavac i kupac rade posle potpisivanja: overa, porez, osiguranje i MUP."))
+            }
+            Text(t("Sačuvan PDF možete i elektronski potpisati u „Potpiši dokument“."))
                 .font(.caption).foregroundStyle(.tertiary)
         }
         .transition(.opacity)

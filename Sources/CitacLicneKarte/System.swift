@@ -275,12 +275,35 @@ enum Output {
         view.maxSize = NSSize(width: width, height: .greatestFiniteMagnitude)
         view.textStorage?.setAttributedString(t)
         view.sizeToFit()
+        keepTogether(view, pageHeight: pageSize.height - 2 * margin)
         let op = NSPrintOperation(view: view, printInfo: info)
         op.showsPrintPanel = false; op.showsProgressPanel = false
         guard op.run(), let data = try? Data(contentsOf: out), PDFDocument(data: data) != nil else {
             throw AppError("Dokument nije mogao da se pretvori u PDF.")
         }
         return data
+    }
+
+    /// Text marked with this attribute (the signature block of a contract) is not split over two pages.
+    static let keepTogetherKey = NSAttributedString.Key("citacKeepTogether")
+
+    /// Moves a marked block that would cross a page break to the top of the next page,
+    /// by adding space before its first paragraph. ponytail: one block per document, enough for signatures.
+    private static func keepTogether(_ view: NSTextView, pageHeight: CGFloat) {
+        guard let storage = view.textStorage, let lm = view.layoutManager, let tc = view.textContainer else { return }
+        var range = NSRange(location: NSNotFound, length: 0)
+        storage.enumerateAttribute(keepTogetherKey, in: NSRange(location: 0, length: storage.length)) { v, r, stop in
+            if v != nil { range = r; stop.pointee = true }
+        }
+        guard range.location != NSNotFound else { return }
+        let rect = lm.boundingRect(forGlyphRange: lm.glyphRange(forCharacterRange: range, actualCharacterRange: nil), in: tc)
+        let breakY = (floor(rect.minY / pageHeight) + 1) * pageHeight
+        guard rect.maxY > breakY - 8, rect.height < pageHeight else { return }
+        let first = (storage.string as NSString).paragraphRange(for: NSRange(location: range.location, length: 0))
+        let style = ((storage.attribute(.paragraphStyle, at: first.location, effectiveRange: nil) as? NSParagraphStyle) ?? .default).mutableCopy() as! NSMutableParagraphStyle
+        style.paragraphSpacingBefore += breakY - rect.minY + 4
+        storage.addAttribute(.paragraphStyle, value: style, range: first)
+        view.sizeToFit()
     }
 
     /// Print dialog for a ready PDF (contract), with the number of copies preset.

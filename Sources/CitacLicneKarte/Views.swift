@@ -2,7 +2,7 @@ import SwiftUI
 import UserNotifications
 
 enum Route: Hashable {
-    case live, firefox, pin, signature, verify, sign, guest, contract, forms, autoType, members, contact, license
+    case live, firefox, pin, signature, verify, sign, guest, contract, forms, autoType, members, vehicles, contact, license
     case doc(UUID)
 }
 
@@ -54,6 +54,8 @@ struct RootView: View {
                     .help(t("Podaci gosta poređani kao u eTurista, za prepisivanje jednim klikom po polju."))
                 SidebarRow(route: .members, selection: $monitor.route, locked: !license.allows(.members)) { Label(t("Evidencija članova"), systemImage: "person.2") }
                     .help(t("Članovi teretana, klubova i biblioteka: upis karticom, dolasci, fotografije, pretraga i statistika."))
+                SidebarRow(route: .vehicles, selection: $monitor.route, locked: !license.allows(.vehicles)) { Label(t("Evidencija vozila"), systemImage: "car.2") }
+                    .help(t("Za auto servise, vulkanizere, perionice i tehničke preglede: vozila sa saobraćajne, dolasci, kilometraža, sledeći servis."))
                 SidebarRow(route: .autoType, selection: $monitor.route, locked: !license.allows(.autoType)) { Label(t("Upiši u formu"), systemImage: "keyboard") }
                     .help(t("Prečica ⌃⌥V kuca podatke sa kartice u bilo koji formular, polje po polje."))
 
@@ -142,6 +144,7 @@ struct RootView: View {
                 case .forms: ContractView(business: true).requires(.forms)
                 case .autoType: AutoTypeView().requires(.autoType)
                 case .members: MembersView().requires(.members)
+                case .vehicles: VehiclesView().requires(.vehicles)
                 case .contact: ContactView()
                 case .license: LicenseView()
                 case .doc(let id):
@@ -167,6 +170,7 @@ struct RootView: View {
             if CommandLine.arguments.contains("--show-forms") { monitor.route = .forms }
             if CommandLine.arguments.contains("--show-autotype") { monitor.route = .autoType }
             if CommandLine.arguments.contains("--show-members") { monitor.route = .members }
+            if CommandLine.arguments.contains("--show-vehicles") { monitor.route = .vehicles }
             if CommandLine.arguments.contains("--show-contact") { monitor.route = .contact }
             if CommandLine.arguments.contains("--show-license") { monitor.route = .license }
             await updater.checkIfStale()
@@ -434,6 +438,7 @@ struct DocumentView: View {
     @AppStorage(Script.key) private var cyrillic = false
     @AppStorage(Output.autoPrintKey) private var autoPrint = false
     @State private var copied: String?
+    @State private var showGuide = false
 
     var body: some View {
         ScrollView {
@@ -448,7 +453,7 @@ struct DocumentView: View {
                     }
                 }
                 if doc.kind == .medical { medicalNote }
-                if doc.kind == .vehicle { vehicleNote }
+                if doc.kind == .vehicle { vehicleNote.sheet(isPresented: $showGuide) { OwnershipGuide() } }
                 if doc.kind != .medical && doc.kind != .vehicle,
                    doc.loginCertificate != nil || pinTries != nil {
                     CertificatePanel(doc: doc, pinTries: pinTries)
@@ -582,8 +587,10 @@ struct DocumentView: View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "info.circle").foregroundStyle(.blue)
             VStack(alignment: .leading, spacing: 8) {
+                RegistrationRow(doc: doc)
+                Divider()
                 Text(t("Saobraćajna dozvola ne mora da se menja kada istekne datum na njoj. Do kada važi registracija piše na registracionoj nalepnici i potvrdi o registraciji, ne na čipu."))
-                    .fixedSize(horizontal: false, vertical: true)
+                    .fixedSize(horizontal: false, vertical: true).foregroundStyle(.secondary)
                 HStack(spacing: 8) {
                     Button(t("Ugovor o kupoprodaji vozila")) { open(ContractTemplate.vehicleSale, route: .contract) }
                         .buttonStyle(SoftButtonStyle(prominent: true))
@@ -591,6 +598,12 @@ struct DocumentView: View {
                     Button(t("Komisiona prodaja")) { open(ContractTemplate.consignment, route: .forms) }
                         .buttonStyle(SoftButtonStyle())
                         .help(t("Obrazac za auto plac: vlasnik daje vozilo na prodaju."))
+                    Button(t("Promena vlasnika")) { showGuide = true }.buttonStyle(SoftButtonStyle())
+                        .help(t("Šta prodavac i kupac rade posle potpisivanja: overa, porez, osiguranje i MUP."))
+                }
+                HStack(spacing: 8) {
+                    Button(t("Evidencija vozila")) { monitor.route = .vehicles }.buttonStyle(SoftButtonStyle())
+                        .help(t("Za servise i perionice: upis vozila, dolasci i sledeći servis."))
                     Button(t("Kopiraj broj šasije")) { copy(doc.value("Broj šasije")) }.buttonStyle(SoftButtonStyle())
                         .disabled(doc.value("Broj šasije").isEmpty)
                         .help(t("Broj šasije (VIN) za proveru istorije vozila, osiguranje ili servis."))

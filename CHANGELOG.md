@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.29.0 (2026-12-05)
+
+- **Podsetnik za registraciju vozila** (paket Lični): na ekranu saobraćajne upišete jednom do kada važi registracija, sa nalepnice ili potvrde o registraciji. macOS vas podseća 30 i 7 dana pre isteka i na dan isteka, i kada je aplikacija zatvorena.
+- **Evidencija vozila** (paket Poslovni), za auto servise, vulkanizere, perionice i tehničke preglede: vozilo se upisuje sa saobraćajne jednim klikom, a svaki dolazak sa kilometražom i opisom posla. Telefon vlasnika, napomena, zakazan sledeći servis, rok registracije, brojači (servis uskoro, servis prošao, registracija ističe), pretraga po tablicama bez obzira na razmake, filteri i izvoz vozila i dolazaka u Excel. JMBG vlasnika se ne čuva.
+- **Rent-a-car ugovor** (Obrasci za firme): firma kao davalac, korisnik sa lične karte, vozilo sa saobraćajne, broj i rok vozačke dozvole (vozačka nema čip koji se čita), period, cena, depozit, kilometraža, gorivo, dozvoljena kilometraža, vožnja u inostranstvu i oštećenja pri preuzimanju.
+- **Zapisnik o primopredaji vozila** (Ugovori): kilometraža, gorivo, ključevi, oprema i oštećenja, uz najam, prodaju ili servis.
+- **Promena vlasnika: korak po korak:** vodič sa ekrana saobraćajne i iz ugovora o kupoprodaji vozila (overa potpisa, porez na prenos apsolutnih prava, osiguranje, MUP).
+- **Potpisi u ugovorima ostaju sa tekstom:** potpisni blok i poslednji član ugovora više se ne razdvajaju na dve strane.
+
 ## v2.28.0 (2026-12-05)
 
 - **Prozor se otvara tamo gde je zatvoren.** Stara sačuvana pozicija iz verzija 2.25 do 2.27 je pregazila tačnu, pa se prozor vraćao na ekran laptopa. Aplikacija sada sama pamti mesto i veličinu prozora, a ako taj ekran više nije priključen, prozor se otvara na glavnom ekranu.
