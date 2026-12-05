@@ -41,6 +41,9 @@ Potreban je macOS 13 (Ventura) ili noviji, na Apple Silicon ili Intel Mac-u (Mac
 - **Saobraćajna dozvola:** svi podaci o vozilu i vlasniku, dugmad za ugovor o kupoprodaji vozila i komisionu prodaju sa već upisanim vozilom, kopiranje broja šasije i vodič „Promena vlasnika: korak po korak“ (overa, porez, osiguranje, MUP).
 - **Podsetnik za registraciju:** datum isteka registracije nije na čipu, pa ga upišete jednom sa nalepnice. macOS vas podseća 30 i 7 dana pre isteka i na dan isteka, i kada je aplikacija zatvorena.
 - **Evidencija vozila:** za auto servise, vulkanizere, perionice i tehničke preglede. Vozilo se upisuje sa saobraćajne jednim klikom, a za svaki dolazak se beleže kilometraža i šta je urađeno. Telefon vlasnika, napomena, sledeći servis, rok registracije, pretraga po tablicama, filteri i izvoz u Excel. JMBG vlasnika se ne čuva. „Upiši u formu“ i sopstveni Word šabloni rade i sa podacima vozila.
+- **Radni nalog** za servis, sa vozilom sa saobraćajne ili iz evidencije, kvarom, radovima, delovima i cenom. Broj naloga raste sam.
+- **Treba pozvati:** vlasnici kojima uskoro ističe servis ili registracija, sa pozivom i porukom preko telefona povezanog sa Mac-om.
+- **Provera zaloge:** broj šasije se kopira, a otvara se pretraga registra založnog prava (APR).
 - **Prijava na eUpravu i eFakturu** u Safari-ju, Chrome-u, Brave-u i Firefox-u.
 - **Promena PIN-a** lične karte, uz prikaz broja preostalih pokušaja.
 - **Sertifikat i PIN:** na ekranu lične karte piše do kada važi sertifikat za eUpravu i koliko je PIN pokušaja preostalo. Mesec dana pre isteka stiže upozorenje, a dugme „Podseti me pre isteka“ zakazuje obaveštenja u macOS-u.

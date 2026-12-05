@@ -257,7 +257,8 @@ enum SelfTest {
                 draft.values[i.key] = i.kind == .amount ? "1500" : "Probni tekst"
             }
             let txt = (try? draft.pdf()).flatMap { PDFDocument(data: $0)?.string } ?? ""
-            ok(txt.contains("Petar") && !txt.contains("\\(") && draft.missingInputs.isEmpty, "form \(tpl.id): \(txt.prefix(160))")
+            let byCard = tpl.roles.contains { $0.kind == .person }
+            ok((txt.contains("Petar") || !byCard) && !txt.contains("\\(") && (draft.missingInputs.isEmpty || !byCard), "form \(tpl.id): \(txt.prefix(160))")
             // CITAC_DUMP_FORMS=<folder>: writes each form as PDF, to look at the layout
             if let dir = ProcessInfo.processInfo.environment["CITAC_DUMP_FORMS"], let pdf = try? draft.pdf() {
                 try? pdf.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(tpl.id).pdf"))
@@ -336,6 +337,19 @@ enum SelfTest {
         let in10 = Calendar.current.date(byAdding: .day, value: 10, to: Date())!
         ok(RegistrationReminders.daysLeft(in10) == 10 && RegistrationReminders.status(in10).1 == .orange
            && RegistrationReminders.status(Date().addingTimeInterval(-86400 * 2)).0.hasPrefix("Registracija je istekla"), "registration status")
+        // After a technical inspection: a year from the old expiry, or from today when it already passed
+        let d20 = cal.date(byAdding: .day, value: 20, to: Date())!
+        ok(cal.isDate(ReaderVehicle.renewed(d20), inSameDayAs: cal.date(byAdding: .year, value: 1, to: d20)!)
+           && cal.isDate(ReaderVehicle.renewed(Date().addingTimeInterval(-86400 * 40)), inSameDayAs: cal.date(byAdding: .year, value: 1, to: Date())!)
+           && cal.isDate(ReaderVehicle.renewed(nil), inSameDayAs: cal.date(byAdding: .year, value: 1, to: Date())!), "registration renewed after inspection")
+        // A registry vehicle as a card: the same id, the owner and the plate for the work order; the reminder message
+        let regCar = VehicleStore(dir: vdir).register(car, km: "1", work: "x")
+        let asDoc = regCar.document
+        ok(RegistrationReminders.id(asDoc) == regCar.id && asDoc.field("Vlasnik") == regCar.owner && asDoc.value("Registarska oznaka") == "BG123AB", "vehicle as a card")
+        let sms = VehiclesView.reminderText(regCar, registrationUntil: t0, firm: "Servis Primer")
+        ok(sms.contains("BG123AB") && sms.contains(ContractText.date(t0)) && sms.hasSuffix("Servis Primer")
+           && VehiclesView.reminderText(regCar, registrationUntil: nil, firm: "").contains("servis"), "reminder message")
+        ok(Contact.digits("+381 64/123-45 67") == "+381641234567", "phone digits")
         // Rent-a-car and handover with a vehicle card
         for tpl in [ContractTemplate.rentACar, ContractTemplate.vehicleHandover] {
             draft.start(tpl); draft.take(a); draft.take(second); draft.take(car)
@@ -346,6 +360,19 @@ enum SelfTest {
                 try? pdf.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(tpl.id)-vozilo.pdf"))
             }
         }
+        // Work order: client from the card, the next number, labor and parts added up; the counter is put back
+        let lastOrder = UserDefaults.standard.integer(forKey: ContractDraft.workOrderKey)
+        draft.start(ContractTemplate.workOrder); draft.take(car)
+        let orderNo = draft.values["number"] ?? ""
+        draft.values["labor"] = "3000"; draft.values["partsPrice"] = "8500"; draft.values["complaint"] = "Mali servis"
+        let order = (try? draft.pdf()).flatMap { PDFDocument(data: $0)?.string } ?? ""
+        ok(orderNo == "\(lastOrder + 1)" && !(draft.values["client"] ?? "").isEmpty && order.contains("RADNI NALOG br. \(orderNo)")
+           && order.contains("11.500 EUR") && order.contains("TMBJJ7NE0J0123456") && UserDefaults.standard.integer(forKey: ContractDraft.workOrderKey) == lastOrder + 1,
+           "work order: \(order.prefix(300))")
+        if let dir = ProcessInfo.processInfo.environment["CITAC_DUMP_FORMS"], let pdf = try? draft.pdf() {
+            try? pdf.write(to: URL(fileURLWithPath: dir).appendingPathComponent("workorder-vozilo.pdf"))
+        }
+        UserDefaults.standard.set(lastOrder, forKey: ContractDraft.workOrderKey)
         // Typing into forms: chosen fields in order, dates without the trailing dot
         ok(AutoType.values(a, fields: ["Ime", "JMBG", "Datum rođenja", "LBO"]) == [a.givenName, a.personalNumber, "01.01.1990", ""],
            "auto type values: \(AutoType.values(a, fields: ["Ime", "JMBG", "Datum rođenja", "LBO"]))")

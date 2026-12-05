@@ -583,36 +583,49 @@ struct DocumentView: View {
     }
 
     /// What to do next with a saobraćajna: a contract with the vehicle already filled in, and where its validity really is.
+    /// The saobraćajna's tools in three groups: the registration date, selling the vehicle, the shop's work.
     private var vehicleNote: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "info.circle").foregroundStyle(.blue)
-            VStack(alignment: .leading, spacing: 8) {
-                RegistrationRow(doc: doc)
-                Divider()
-                Text(t("Saobraćajna dozvola ne mora da se menja kada istekne datum na njoj. Do kada važi registracija piše na registracionoj nalepnici i potvrdi o registraciji, ne na čipu."))
-                    .fixedSize(horizontal: false, vertical: true).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 14) {
+            noteSection("Registracija", "calendar.badge.clock") { RegistrationRow(doc: doc) }
+            Divider()
+            noteSection("Prodaja vozila", "car.side") {
                 HStack(spacing: 8) {
-                    Button(t("Ugovor o kupoprodaji vozila")) { open(ContractTemplate.vehicleSale, route: .contract) }
+                    Button(t("Ugovor o kupoprodaji")) { open(ContractTemplate.vehicleSale, route: .contract) }
                         .buttonStyle(SoftButtonStyle(prominent: true))
                         .help(t("Otvara ugovor sa podacima ovog vozila. Zatim ubacite lične karte prodavca i kupca."))
                     Button(t("Komisiona prodaja")) { open(ContractTemplate.consignment, route: .forms) }
                         .buttonStyle(SoftButtonStyle())
                         .help(t("Obrazac za auto plac: vlasnik daje vozilo na prodaju."))
+                    Button(t("Proveri zalogu")) { PledgeCheck.open(vin: doc.value("Broj šasije")) }.buttonStyle(SoftButtonStyle())
+                        .help(t(PledgeCheck.help))
                     Button(t("Promena vlasnika")) { showGuide = true }.buttonStyle(SoftButtonStyle())
-                        .help(t("Šta prodavac i kupac rade posle potpisivanja: overa, porez, osiguranje i MUP."))
+                        .help(t("Šta prodavac i kupac rade pre i posle potpisivanja: zaloga, overa, porez, osiguranje i MUP."))
                 }
+            }
+            Divider()
+            noteSection("Servis i perionica", "wrench.and.screwdriver") {
                 HStack(spacing: 8) {
+                    Button(t("Radni nalog")) { WorkOrder.open(doc, monitor: monitor) }.buttonStyle(SoftButtonStyle())
+                        .help(t("Radni nalog sa podacima ovog vozila, spreman za štampu."))
                     Button(t("Evidencija vozila")) { monitor.route = .vehicles }.buttonStyle(SoftButtonStyle())
-                        .help(t("Za servise i perionice: upis vozila, dolasci i sledeći servis."))
+                        .help(t("Upis vozila, dolasci, sledeći servis i spisak vlasnika koje treba pozvati."))
                     Button(t("Kopiraj broj šasije")) { copy(doc.value("Broj šasije")) }.buttonStyle(SoftButtonStyle())
                         .disabled(doc.value("Broj šasije").isEmpty)
-                        .help(t("Broj šasije (VIN) za proveru istorije vozila, osiguranje ili servis."))
+                        .help(t("Broj šasije (VIN) za katalog delova, osiguranje ili proveru istorije vozila."))
                 }
             }
         }
         .font(.callout)
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10).fill(.blue.opacity(0.08)))
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 12).fill(.panelFill))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(.separator.opacity(0.6), lineWidth: 0.5))
+    }
+
+    private func noteSection<C: View>(_ title: String, _ symbol: String, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(t(title), systemImage: symbol).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+            content()
+        }
     }
 
     private func open(_ template: ContractTemplate, route: Route) {
@@ -676,6 +689,7 @@ struct ValidityChip: View {
             .foregroundStyle(color)
             .padding(.horizontal, 10).padding(.vertical, 4)
             .background(Capsule().fill(color.opacity(0.12)))
+            .help(doc.kind == .vehicle ? t("Saobraćajna dozvola ne mora da se menja kada istekne datum na njoj. Do kada važi registracija piše na registracionoj nalepnici i potvrdi o registraciji, ne na čipu.") : "")
     }
 }
 

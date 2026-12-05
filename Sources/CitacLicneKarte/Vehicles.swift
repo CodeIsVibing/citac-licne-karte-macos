@@ -122,6 +122,7 @@ struct OwnershipGuide: View {
     @Environment(\.dismiss) private var dismiss
 
     private let steps: [(String, String)] = [
+        ("Pre kupovine", "Proverite u registru založnog prava (APR) da vozilo nije pod zalogom: pretraga po broju šasije je besplatna. Prazan rezultat nije potpuna garancija, pa APR savetuje i pretragu po prodavcu (ime i matični broj). Uporedite broj šasije sa saobraćajne sa brojem na vozilu."),
         ("Ugovor", "Napravite ugovor o kupoprodaji vozila u aplikaciji (Ugovori › Kupoprodaja vozila): podaci prodavca, kupca i vozila se upisuju sa kartica. Odštampajte ga u tri primerka."),
         ("Overa potpisa", "Prodavac i kupac zajedno overavaju potpise na ugovoru kod javnog beležnika. Ponesite lične karte i saobraćajnu. Bez overe MUP ne menja vlasnika."),
         ("Porez", "Za polovno vozilo plaća se porez na prenos apsolutnih prava, 2,5% od vrednosti vozila. Prijava (obrazac PPI-4) podnosi se Poreskoj upravi u roku od 30 dana od overe ugovora, a porez se plaća po rešenju. Ko plaća porez piše u ugovoru (u šablonu aplikacije: kupac). Detalje proverite na sajtu Poreske uprave ili na eUpravi."),
@@ -148,11 +149,58 @@ struct OwnershipGuide: View {
             HStack {
                 Button(t("Otvori eUpravu")) { NSWorkspace.shared.open(URL(string: "https://euprava.gov.rs")!) }.buttonStyle(SoftButtonStyle())
                 Button(t("Poreska uprava")) { NSWorkspace.shared.open(URL(string: "https://www.purs.gov.rs")!) }.buttonStyle(SoftButtonStyle())
+                Button(t("Registar zaloga (APR)")) { PledgeCheck.open(vin: "") }.buttonStyle(SoftButtonStyle())
                 Spacer()
                 Button(t("Zatvori")) { dismiss() }.buttonStyle(SoftButtonStyle(prominent: true)).keyboardShortcut(.defaultAction)
             }
         }
         .padding(24).frame(width: 620)
+    }
+}
+
+// MARK: - Pledge check, work order, calls
+
+/// APR's pledge register has no link that searches by VIN directly: the VIN goes to the clipboard and the search page opens.
+enum PledgeCheck {
+    static let url = URL(string: "https://www.apr.gov.rs/registri/zalozno-pravo/pretrazivanje-podataka.2180.html")!
+    static let help = "Kopira broj šasije i otvara pretragu registra založnog prava (APR). U polje „Broj šasije“ nalepite broj sa ⌘V. Prazan rezultat nije potpuna garancija: APR savetuje i pretragu po vlasniku."
+
+    static func open(vin: String) {
+        if !vin.isEmpty {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(vin, forType: .string)
+        }
+        NSWorkspace.shared.open(url)
+    }
+}
+
+@MainActor
+enum WorkOrder {
+    /// Opens "Radni nalog" with the vehicle filled in, on the "Obrasci za firme" screen.
+    static func open(_ doc: CardDocument, km: String = "", complaint: String = "", monitor: CardMonitor) {
+        let d = ContractDraft.shared
+        d.start(ContractTemplate.workOrder)
+        d.take(doc)
+        if !km.trimmingCharacters(in: .whitespaces).isEmpty { d.values["km"] = km }
+        if !complaint.trimmingCharacters(in: .whitespaces).isEmpty { d.values["complaint"] = complaint }
+        monitor.route = .forms
+    }
+}
+
+/// Calls and messages go through the phone paired with this Mac (tel: and sms: links).
+enum Contact {
+    static func digits(_ phone: String) -> String { phone.filter { $0.isNumber || $0 == "+" } }
+
+    static func call(_ phone: String) {
+        if let u = URL(string: "tel:\(digits(phone))") { NSWorkspace.shared.open(u) }
+    }
+
+    /// Opens a new message with the text; the text is also copied, in case the message window opens empty.
+    static func message(_ phone: String, _ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        let body = text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        if let u = URL(string: "sms:\(digits(phone))&body=\(body)") { NSWorkspace.shared.open(u) }
     }
 }
 
@@ -175,12 +223,24 @@ struct Vehicle: Codable, Identifiable, Hashable {
     var created: Date
     var visits: [Visit]
     var nextService: Date?
+    /// When the owner was last called or messaged about a service or registration; hides the vehicle from "Treba pozvati" for a week.
+    var contacted: Date?
 
     var makeModel: String { [make, model].filter { !$0.isEmpty }.joined(separator: " ") }
     var lastVisit: Date { visits.map(\.date).max() ?? created }
     var visitCount: Int { visits.count }
     var lastKm: String { visits.sorted { $0.date < $1.date }.last { !$0.km.isEmpty }?.km ?? "" }
     var serviceSort: Double { nextService?.timeIntervalSince1970 ?? .greatestFiniteMagnitude }
+
+    /// The vehicle as a card, for forms opened from the registry without the saobraćajna in the reader.
+    var document: CardDocument {
+        let name = owner.split(separator: " ", maxSplits: 1).map(String.init)
+        let fields = [("Registarska oznaka", plate), ("Marka", make), ("Model", model), ("Godina proizvodnje", year), ("Boja", color),
+                      ("Pogonsko gorivo", fuel), ("Broj šasije", id == plate ? "" : id), ("Ime", name.first ?? ""),
+                      ("Prezime ili naziv", name.count > 1 ? name[1] : ""), ("Adresa", ownerAddress)]
+        return CardDocument(kind: .vehicle, givenName: plate, surname: makeModel, personalNumber: id, photo: nil, expiry: "",
+                            groups: [FieldGroup(title: "Vozilo", fields: fields.filter { !$0.1.isEmpty }.map { Field(label: $0.0, value: $0.1) })])
+    }
 
     func matches(_ query: String) -> Bool {
         let q = query.trimmingCharacters(in: .whitespaces)
@@ -299,9 +359,22 @@ struct ReaderVehicle: View {
     @ObservedObject private var store = VehicleStore.shared
     @EnvironmentObject var monitor: CardMonitor
     @Binding var selection: Vehicle.ID?
+    @ObservedObject private var registration = RegistrationReminders.shared
     @State private var km = ""
     @State private var work = ""
     @State private var result: String?
+    @State private var extend = true
+
+    static let jobs = ["Mali servis", "Veliki servis", "Gume", "Kočnice", "Pranje", "Tehnički pregled"]
+    private var picked: [String] { work.components(separatedBy: ", ").filter { !$0.isEmpty } }
+    private var inspection: Bool { picked.contains("Tehnički pregled") }
+
+    /// After a technical inspection the registration runs a year from the old expiry (renewed up to 30 days early), or from today.
+    nonisolated static func renewed(_ old: Date?, today: Date = Date()) -> Date {
+        let cal = Calendar.current
+        guard let old, RegistrationReminders.daysLeft(old, from: today) >= 0 else { return cal.date(byAdding: .year, value: 1, to: today)! }
+        return cal.date(byAdding: .year, value: 1, to: old)!
+    }
 
     var body: some View {
         Panel {
@@ -309,6 +382,15 @@ struct ReaderVehicle: View {
                 if let doc = monitor.current, doc.kind == .vehicle { card(doc) } else { empty }
             }
             .padding(14)
+        }
+        .onAppear {
+            // Screenshots: --select-vehicle opens the first vehicle, --demo-workorder the work order for the card in the reader
+            let args = CommandLine.arguments
+            guard args.contains("--demo") else { return }
+            if args.contains("--select-vehicle") { selection = store.vehicles.first?.id }
+            if args.contains("--demo-workorder"), let d = monitor.current, d.kind == .vehicle {
+                WorkOrder.open(d, km: "84.250", complaint: "Mali servis, škripe kočnice napred", monitor: monitor)
+            }
         }
         .onChangeOf(monitor.current?.id) { _, _ in
             result = nil; km = ""; work = ""
@@ -346,22 +428,60 @@ struct ReaderVehicle: View {
                 }
                 Spacer()
             }
+            HStack(spacing: 6) {
+                ForEach(Self.jobs, id: \.self) { j in
+                    Button(t(j)) { toggle(j) }.buttonStyle(SoftButtonStyle(prominent: picked.contains(j))).font(.callout)
+                }
+            }
+            .help(t("Brz izbor posla. Klik dodaje ili uklanja posao iz opisa; opis možete i dopisati."))
             HStack(spacing: 10) {
                 TextField(t("Kilometraža"), text: $km).textFieldStyle(.roundedBorder).frame(width: 120)
-                TextField(t("Šta je urađeno (npr. mali servis, zamena guma)"), text: $work).textFieldStyle(.roundedBorder)
+                TextField(t("Šta je urađeno (izaberite gore ili upišite)"), text: $work).textFieldStyle(.roundedBorder)
+            }
+            if inspection && License.shared.allows(.reminder) {
+                let until = Self.renewed(registration.date(RegistrationReminders.id(doc)))
+                Toggle(t("Registracija produžena do \(ContractText.date(until)) (podsetnik se pomera)"), isOn: $extend)
+                    .toggleStyle(.checkbox).font(.callout)
+                    .help(t("Posle tehničkog pregleda i registracije: nov datum isteka, godinu dana od starog. Podsetnik vlasniku stiže na vreme sledeće godine."))
+            }
+            HStack(spacing: 10) {
                 Button { enter(doc, known: known != nil) } label: {
                     Label(t(known == nil ? "Upiši vozilo" : "Zabeleži dolazak"), systemImage: known == nil ? "plus.circle" : "checkmark.circle")
                 }
                 .buttonStyle(SoftButtonStyle(prominent: true)).fixedSize()
                 .help(t(known == nil ? "Upisuje vozilo i vlasnika, sa prvim dolaskom." : "Beleži dolazak sa kilometražom i opisom posla."))
+                Button { WorkOrder.open(doc, km: km, complaint: work, monitor: monitor) } label: {
+                    Label(t("Radni nalog"), systemImage: "wrench.and.screwdriver")
+                }
+                .buttonStyle(SoftButtonStyle()).fixedSize()
+                .disabled(!License.shared.allows(.forms))
+                .help(t("Otvara radni nalog sa ovim vozilom, kilometražom i opisom posla, spreman za štampu."))
+                Button { PledgeCheck.open(vin: doc.value("Broj šasije")) } label: {
+                    Label(t("Proveri zalogu"), systemImage: "checkmark.shield")
+                }
+                .buttonStyle(SoftButtonStyle()).fixedSize()
+                .help(t(PledgeCheck.help))
             }
         }
+    }
+
+    private func toggle(_ job: String) {
+        var p = picked
+        if let i = p.firstIndex(of: job) { p.remove(at: i) } else { p.append(job) }
+        work = p.joined(separator: ", ")
     }
 
     private func enter(_ doc: CardDocument, known: Bool) {
         let v = store.register(doc, km: km, work: work)
         selection = v.id
-        result = known ? "Zabeležen dolazak br. \(v.visitCount)." : "Upisano vozilo \(v.plate)."
+        var msg = known ? "Zabeležen dolazak br. \(v.visitCount)." : "Upisano vozilo \(v.plate)."
+        if inspection && extend && License.shared.allows(.reminder) {
+            let id = RegistrationReminders.id(doc), until = Self.renewed(registration.date(id))
+            let label = [doc.value("Registarska oznaka"), doc.surname].filter { !$0.isEmpty }.joined(separator: " ")
+            Task { _ = await registration.set(id, until: until, label: label) }
+            msg += " Registracija važi do \(ContractText.date(until))."
+        }
+        result = msg
         km = ""; work = ""
     }
 }
@@ -394,6 +514,7 @@ struct VehiclesView: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -413,20 +534,90 @@ struct VehiclesView: View {
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 ReaderVehicle(selection: $selection)
+                if !toCall.isEmpty { callList }
                 if !store.vehicles.isEmpty {
                     stats
                     filters
                     table
                     if let id = selection, let v = store.vehicles.first(where: { $0.id == id }) { VehicleDetail(vehicle: v, onDelete: { confirmDelete = v }).id(v.id) }
                 }
+                Color.clear.frame(height: 0).id("bottom")
             }
             .padding(28).frame(maxWidth: 1000, alignment: .leading).frame(maxWidth: .infinity)
+        }
+        .onAppear {   // screenshots of the vehicle detail
+            if CommandLine.arguments.contains("--select-vehicle") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { proxy.scrollTo("bottom") } }
+        }
         }
         .confirmationDialog(t("Obrisati vozilo iz evidencije?"), isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } })) {
             Button(t("Obriši"), role: .destructive) { if let v = confirmDelete { store.delete(v); selection = nil } }
         } message: {
             Text(t("Brišu se podaci vozila i svi njegovi dolasci. Ovo ne može da se vrati."))
         }
+    }
+
+    /// Owners to call: service within 14 days (or missed in the last 60), registration within 30 days (or expired in the last 30).
+    /// A vehicle marked "Pozvan" stays off the list for 7 days.
+    private var toCall: [(vehicle: Vehicle, reason: String, days: Int, registration: Bool)] {
+        store.vehicles.compactMap { v in
+            if let c = v.contacted, Date().timeIntervalSince(c) < 7 * 86400 { return nil }
+            if let n = serviceDays(v), (-60...14).contains(n), let d = v.nextService {
+                return (v, n < 0 ? "servis je bio zakazan za \(ContractText.date(d))" : n == 0 ? "servis danas" : "servis za \(n) \(n == 1 ? "dan" : "dana") (\(ContractText.date(d)))", n, false)
+            }
+            if let n = regDays(v), (-30...30).contains(n), let d = registration.date(v.id) {
+                return (v, n < 0 ? "registracija je istekla \(ContractText.date(d))" : n == 0 ? "registracija ističe danas" : "registracija ističe za \(n) \(n == 1 ? "dan" : "dana") (\(ContractText.date(d)))", n, true)
+            }
+            return nil
+        }
+        .sorted { $0.days < $1.days }
+    }
+
+    nonisolated static func reminderText(_ v: Vehicle, registrationUntil: Date?, firm: String) -> String {
+        let car = v.plate + (v.makeModel.isEmpty ? "" : " (\(v.makeModel))")
+        let body = registrationUntil.map { "Poštovani, registracija vozila \(car) ističe \(ContractText.date($0)). Tehnički pregled i registraciju možete uraditi do 30 dana pre isteka. Pozovite nas da zakažemo termin." }
+            ?? "Poštovani, podsećamo vas da je vreme za servis vozila \(car). Pozovite nas da zakažemo termin."
+        return firm.isEmpty ? body : body + "\n" + firm
+    }
+
+    private var callList: some View {
+        let firm = UserDefaults.standard.string(forKey: "form.workorder.firm") ?? ""   // the firm typed on the work order
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Label(t("Treba pozvati (\(toCall.count))"), systemImage: "phone.arrow.up.right").font(.headline)
+                Spacer()
+                Text(t("Poziv i poruka idu preko telefona povezanog sa ovim Mac-om.")).font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(toCall, id: \.vehicle.id) { item in
+                let v = item.vehicle
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(t(v.plate + " · " + v.makeModel + (v.owner.isEmpty ? "" : " · " + v.owner))).fontWeight(.medium).lineLimit(1)
+                        Text(t(item.reason)).font(.callout).foregroundStyle(item.days < 0 ? .red : item.days <= 7 ? .orange : .secondary)
+                    }
+                    Spacer()
+                    if v.phone.isEmpty {
+                        Button(t("Upiši telefon")) { selection = v.id }.buttonStyle(.plain).foregroundStyle(Color.brand).font(.callout)
+                            .help(t("Otvara podatke vozila ispod tabele, gde upisujete broj vlasnika."))
+                    } else {
+                        Text(v.phone).font(.callout.monospacedDigit()).foregroundStyle(.secondary).textSelection(.enabled)
+                        Button { Contact.call(v.phone) } label: { Label(t("Pozovi"), systemImage: "phone") }
+                            .buttonStyle(SoftButtonStyle()).font(.callout)
+                        Button { Contact.message(v.phone, Self.reminderText(v, registrationUntil: item.registration ? registration.date(v.id) : nil, firm: firm)) } label: {
+                            Label(t("Poruka"), systemImage: "message")
+                        }
+                        .buttonStyle(SoftButtonStyle()).font(.callout)
+                        .help(t("Otvara poruku sa podsetnikom za vlasnika. Tekst je i kopiran, ako ga treba nalepiti."))
+                    }
+                    Button { store.update(v.id) { $0.contacted = Date() } } label: { Label(t("Pozvan"), systemImage: "checkmark") }
+                        .buttonStyle(.plain).foregroundStyle(.secondary).font(.callout)
+                        .help(t("Sklanja vozilo sa ovog spiska na 7 dana."))
+                }
+                .padding(.vertical, 2)
+            }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.orange.opacity(0.07)))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.orange.opacity(0.25), lineWidth: 0.5))
     }
 
     private var stats: some View {
@@ -436,9 +627,7 @@ struct VehiclesView: View {
             tile("\(all.count)", "vozila ukupno")
             tile("\(visits.filter { cal.isDateInToday($0) }.count)", "dolazaka danas")
             tile("\(visits.filter { cal.isDate($0, equalTo: now, toGranularity: .month) }.count)", "dolazaka ovog meseca")
-            tile("\(all.filter { (0...14).contains(serviceDays($0) ?? -1) }.count)", "servis u narednih 14 dana")
-            tile("\(all.filter { (serviceDays($0) ?? 0) < 0 }.count)", "servis prošao")
-            tile("\(all.filter { (regDays($0) ?? 99) <= 30 }.count)", "registracija ističe za 30 dana")
+            tile("\(toCall.count)", "treba pozvati")
         }
     }
 
@@ -462,16 +651,15 @@ struct VehiclesView: View {
 
     private var table: some View {
         Table(shown, selection: $selection, sortOrder: $sort) {
-            TableColumn(t("Tablice"), value: \.plate) { v in Text(t(v.plate)).fontWeight(.medium) }.width(min: 64, ideal: 72)
-            TableColumn(t("Vozilo"), value: \.make) { v in Text(t(v.makeModel + (v.year.isEmpty ? "" : " (\(v.year))"))) }.width(min: 90, ideal: 125)
-            TableColumn(t("Vlasnik"), value: \.owner) { v in Text(t(v.owner)) }.width(min: 80, ideal: 100)
-            TableColumn(t("Telefon"), value: \.phone) { v in Text(v.phone) }.width(min: 70, ideal: 82)
-            TableColumn(t("Poslednji put"), value: \.lastVisit) { v in Text(ContractText.date(v.lastVisit)) }.width(80)
-            TableColumn(t("Dolasci"), value: \.visitCount) { v in Text("\(v.visitCount)").monospacedDigit() }.width(44)
+            TableColumn(t("Tablice"), value: \.plate) { v in Text(t(v.plate)).fontWeight(.medium) }.width(min: 64, ideal: 70)
+            TableColumn(t("Vozilo"), value: \.make) { v in Text(t(v.makeModel)).help(t(v.makeModel + (v.year.isEmpty ? "" : ", \(v.year).") + " Dolazaka: \(v.visitCount)")) }.width(min: 90, ideal: 125)
+            TableColumn(t("Vlasnik"), value: \.owner) { v in Text(t(v.owner)) }.width(min: 80, ideal: 86)
+            TableColumn(t("Telefon"), value: \.phone) { v in Text(v.phone).monospacedDigit() }.width(min: 80, ideal: 84)
+            TableColumn(t("Poslednji put"), value: \.lastVisit) { v in Text(ContractText.date(v.lastVisit)) }.width(90)
             TableColumn(t("Servis"), value: \.serviceSort) { v in
                 Text(v.nextService.map(ContractText.date) ?? "").foregroundStyle((serviceDays(v) ?? 1) < 0 ? .red : (serviceDays(v) ?? 99) <= 14 ? .orange : .primary)
             }
-            .width(80)
+            .width(76)
             TableColumn(t("Registracija")) { v in
                 Text(registration.date(v.id).map(ContractText.date) ?? "").foregroundStyle((regDays(v) ?? 99) <= 30 ? .orange : .primary)
             }
@@ -490,6 +678,7 @@ struct VehiclesView: View {
 struct VehicleDetail: View {
     let vehicle: Vehicle
     let onDelete: () -> Void
+    @EnvironmentObject var monitor: CardMonitor
     @ObservedObject private var store = VehicleStore.shared
     @ObservedObject private var registration = RegistrationReminders.shared
     @State private var phone = ""
@@ -507,7 +696,13 @@ struct VehicleDetail: View {
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 6) {
                     GridRow {
                         Text(t("Telefon")).foregroundStyle(.secondary)
-                        TextField(t("broj vlasnika"), text: $phone, onCommit: savePhone).textFieldStyle(.roundedBorder).frame(width: 200)
+                        HStack(spacing: 8) {
+                            TextField(t("broj vlasnika"), text: $phone, onCommit: savePhone).textFieldStyle(.roundedBorder).frame(width: 160)
+                            if !Contact.digits(phone).isEmpty {
+                                Button { savePhone(); Contact.call(phone) } label: { Image(systemName: "phone") }.buttonStyle(.plain).foregroundStyle(Color.brand)
+                                    .help(t("Poziva vlasnika preko telefona povezanog sa ovim Mac-om."))
+                            }
+                        }
                     }
                     GridRow {
                         Text(t("Napomena")).foregroundStyle(.secondary)
@@ -534,16 +729,36 @@ struct VehicleDetail: View {
                     }
                     GridRow {
                         Text(t("Registracija")).foregroundStyle(.secondary)
-                        if let d = registration.date(vehicle.id) {
-                            Text(t(RegistrationReminders.status(d).0)).foregroundStyle(RegistrationReminders.status(d).1)
-                        } else {
-                            Text(t("nije uneta (unosi se na ekranu saobraćajne)")).foregroundStyle(.tertiary)
+                        HStack {
+                            if let d = registration.date(vehicle.id) {
+                                DatePicker("", selection: Binding(get: { d }, set: setRegistration), displayedComponents: .date)
+                                    .labelsHidden().datePickerStyle(.field).fixedSize()
+                                let n = RegistrationReminders.daysLeft(d)
+                                Text(t(n < 0 ? "istekla" : n == 0 ? "ističe danas" : n <= 30 ? "ističe za \(n) \(n == 1 ? "dan" : "dana")" : "još \(n) dana"))
+                                    .foregroundStyle(RegistrationReminders.status(d).1)
+                            } else if License.shared.allows(.reminder) {
+                                Button(t("Unesi datum")) { setRegistration(Calendar.current.date(byAdding: .year, value: 1, to: Date())!) }
+                                    .buttonStyle(.plain).foregroundStyle(Color.brand)
+                                    .help(t("Datum sa registracione nalepnice. Podsetnik stiže 30 i 7 dana pre isteka i na dan isteka."))
+                            } else {
+                                Text(t("podsetnik: paket Lični")).foregroundStyle(.tertiary)
+                            }
                         }
                     }
                 }
                 .font(.callout)
-                Button(t("Obriši vozilo…"), role: .destructive, action: onDelete)
-                    .buttonStyle(.plain).foregroundStyle(.red).font(.callout).padding(.top, 4)
+                HStack(spacing: 8) {
+                    Button { WorkOrder.open(vehicle.document, monitor: monitor) } label: { Label(t("Radni nalog"), systemImage: "wrench.and.screwdriver") }
+                        .buttonStyle(SoftButtonStyle()).disabled(!License.shared.allows(.forms))
+                        .help(t("Otvara radni nalog sa podacima ovog vozila, bez ubacivanja saobraćajne."))
+                    if vehicle.id != vehicle.plate {
+                        Button { PledgeCheck.open(vin: vehicle.id) } label: { Label(t("Proveri zalogu"), systemImage: "checkmark.shield") }
+                            .buttonStyle(SoftButtonStyle()).help(t(PledgeCheck.help))
+                    }
+                    Button(t("Obriši vozilo…"), role: .destructive, action: onDelete)
+                        .buttonStyle(.plain).foregroundStyle(.red).padding(.leading, 6)
+                }
+                .font(.callout).padding(.top, 4)
             }
             Spacer()
             VStack(alignment: .leading, spacing: 4) {
@@ -567,6 +782,11 @@ struct VehicleDetail: View {
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.04)))
         .onAppear { phone = vehicle.phone; note = vehicle.note }
         .onDisappear { savePhone(); saveNote() }
+    }
+
+    private func setRegistration(_ d: Date) {
+        let label = [vehicle.plate, vehicle.makeModel].filter { !$0.isEmpty }.joined(separator: " ")
+        Task { _ = await registration.set(vehicle.id, until: d, label: label) }
     }
 
     private func savePhone() { if phone != vehicle.phone { store.update(vehicle.id) { $0.phone = phone } } }

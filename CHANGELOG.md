@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.30.0 (2026-12-05)
+
+- **Radni nalog** (Obrasci za firme), za auto servise i vulkanizere: vozilo sa saobraćajne ili iz evidencije vozila, klijent (vlasnik sa saobraćajne se upisuje sam), telefon, kilometraža, prijavljeni kvar, izvršeni radovi, ugrađeni delovi, cena rada i delova sa zbirom. Broj naloga raste sam od poslednjeg odštampanog. Prazna polja ostaju kao linije za upis rukom. Potpisuju klijent i serviser.
+- **Treba pozvati:** u evidenciji vozila spisak vlasnika kojima je servis za najviše 14 dana (ili je prošao) i kojima registracija ističe za najviše 30 dana. Dugme „Pozovi“ i „Poruka“ sa gotovim tekstom podsetnika idu preko telefona povezanog sa Mac-om; „Pozvan“ sklanja vozilo sa spiska na 7 dana.
+- **Provera zaloge (APR):** dugme na ekranu saobraćajne i u evidenciji vozila kopira broj šasije i otvara pretragu registra založnog prava. Vodič „Promena vlasnika“ ima nov prvi korak: provera zaloge pre kupovine.
+- **Brz izbor posla:** pri upisu dolaska klik na „Mali servis“, „Veliki servis“, „Gume“, „Kočnice“, „Pranje“ ili „Tehnički pregled“. Posle tehničkog pregleda registracija se produžava za godinu od starog datuma isteka, a podsetnik se pomera.
+- **Ekran saobraćajne je pregledniji:** alati su podeljeni u tri dela: Registracija, Prodaja vozila, Servis i perionica.
+- **Evidencija vozila:** rok registracije se upisuje i menja i iz podataka vozila, poziv vlasniku jednim klikom pored telefona, tabela bez horizontalnog klizača.
+
 ## v2.29.0 (2026-12-05)
 
 - **Podsetnik za registraciju vozila** (paket Lični): na ekranu saobraćajne upišete jednom do kada važi registracija, sa nalepnice ili potvrde o registraciji. macOS vas podseća 30 i 7 dana pre isteka i na dan isteka, i kada je aplikacija zatvorena.

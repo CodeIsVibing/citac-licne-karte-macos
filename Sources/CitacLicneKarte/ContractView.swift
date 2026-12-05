@@ -24,13 +24,13 @@ struct ContractTemplate: Identifiable {
     var note: String? = nil
     /// Forms for firms (Poslovni package), shown under "Obrasci za firme" instead of "Ugovori".
     var business = false
-    /// A signer who is not read from a card (the firm's clerk), with the name from this input.
-    var staff: (title: String, input: String)? = nil
+    /// Signers who are not read from a card (the firm's clerk, a client), each with the name from an input.
+    var staff: [(title: String, input: String)] = []
     let body: @MainActor (ContractDraft) -> [Block]
 
     var hasAmount: Bool { inputs.contains { $0.kind == .amount } }
     /// Contracts between two parties, where a party can be a company represented by the person whose card is read.
-    var allowsCompany: Bool { !["receipt", "poa", "drive", "travel", "aml", "buyback", "member", "school", "seasonal", "rentacar"].contains(id) }
+    var allowsCompany: Bool { !["receipt", "poa", "drive", "travel", "aml", "buyback", "member", "school", "seasonal", "rentacar", "workorder"].contains(id) }
 }
 
 /// A company as a contract party; the card read for the role is its representative's.
@@ -53,7 +53,7 @@ extension ContractTemplate {
                                           receipt, deposit, gift, vehicleAuthorization, flatHandover,
                                           workContract, officeLease, vehicleRental, vehicleHandover, childTravel]
     /// "Obrasci za firme" (Poslovni).
-    static let business: [ContractTemplate] = [aml, buyback, membership, drivingSchool, seasonal, temporaryWork, consignment, rentACar]
+    static let business: [ContractTemplate] = [aml, buyback, membership, drivingSchool, seasonal, temporaryWork, consignment, rentACar, workOrder]
 
     @MainActor static func closing(_ d: ContractDraft, copies: Int) -> [Block] {
         [.article("Član \(d.articleCount + 1)."),
@@ -75,7 +75,7 @@ extension ContractTemplate {
                  Input(key: "pep", label: "Stranka je funkcioner", kind: .choice(["Ne", "Da"]))],
         copies: 1,
         note: "Obrazac se čuva najmanje 10 godina od okončanja poslovnog odnosa ili izvršene transakcije. Za stranku koja je funkcioner zakon traži i podatke o poreklu imovine i saglasnost rukovodioca.",
-        business: true, staff: ("Identifikaciju izvršio", "staff"),
+        business: true, staff: [("Identifikaciju izvršio", "staff")],
         body: { d in
             var b: [Block] = [.title("PODACI O IDENTIFIKACIJI STRANKE"),
                               .center("prema Zakonu o sprečavanju pranja novca i finansiranja terorizma"),
@@ -106,7 +106,7 @@ extension ContractTemplate {
                  Input(key: "payment", label: "Isplata", kind: .choice(["Gotovina", "Na račun"])),
                  Input(key: "account", label: "Račun prodavca", placeholder: "samo za isplatu na račun", kind: .text, optional: true),
                  Input(key: "staff", label: "Otkup vrši", placeholder: "ime i prezime zaposlenog", kind: .text, remember: true)],
-        copies: 2, business: true, staff: ("Otkupljivač", "staff"),
+        copies: 2, business: true, staff: [("Otkupljivač", "staff")],
         body: { d in
             let number = d.text("number").isEmpty ? "" : " br. \(d.text("number"))"
             var b: [Block] = [.title("OTKUPNI LIST\(number)"), .field("Otkupljivač", d.text("firm")), .field("Datum i vreme", d.readTime("seller")),
@@ -260,7 +260,7 @@ extension ContractTemplate {
                  Input(key: "staff", label: "Vozilo predaje", placeholder: "ime i prezime zaposlenog", kind: .text, remember: true)],
         copies: 2,
         note: "Vozačka dozvola nema čip koji se čita: broj i rok prepišite sa dozvole i proverite da li kategorija odgovara vozilu.",
-        business: true, staff: ("Za davaoca", "staff"),
+        business: true, staff: [("Za davaoca", "staff")],
         body: { d in
             d.articleCount = 0
             var b: [Block] = [.title("UGOVOR O NAJMU VOZILA"),
@@ -278,6 +278,50 @@ extension ContractTemplate {
                 + " Kazne za saobraćajne prekršaje učinjene za vreme najma snosi Korisnik.")
             b += d.article("Štetu na vozilu koju ne pokriva osiguranje, a nastala je krivicom Korisnika, snosi Korisnik. Saobraćajnu nezgodu ili krađu Korisnik prijavljuje policiji i Davaocu bez odlaganja. Za svaki započeti dan kašnjenja sa vraćanjem vozila Korisnik plaća dnevnu cenu najma.")
             return b + closing(d, copies: 2)
+        })
+
+    static let workOrder = ContractTemplate(
+        id: "workorder", title: "Radni nalog", symbol: "wrench.and.screwdriver",
+        summary: "Za auto servise i vulkanizere: vozilo sa saobraćajne, klijent, kilometraža, kvar, radovi, delovi i cena.",
+        roles: [Role(key: "vehicle", title: "Vozilo", kind: .vehicle, signs: false)],
+        inputs: [Input(key: "firm", label: "Servis", placeholder: "npr. Auto servis Primer, Novi Sad, tel. 021 000 000", kind: .text, remember: true),
+                 Input(key: "number", label: "Broj naloga", placeholder: "npr. 125", kind: .text),
+                 Input(key: "client", label: "Klijent", placeholder: "ime i prezime ili firma", kind: .text),
+                 Input(key: "phone", label: "Telefon klijenta", placeholder: "npr. 064 123 4567", kind: .text, optional: true),
+                 Input(key: "km", label: "Kilometraža", placeholder: "npr. 84.250", kind: .text),
+                 Input(key: "complaint", label: "Prijavljeni kvar ili zahtev", placeholder: "npr. mali servis, škripe kočnice napred", kind: .longText),
+                 Input(key: "work", label: "Izvršeni radovi", placeholder: "popunjava se pri završetku; prazno ostaje za upis rukom", kind: .longText, optional: true),
+                 Input(key: "parts", label: "Ugrađeni delovi", placeholder: "npr. filter ulja, ulje 5W-30 4 l, pločice napred", kind: .longText, optional: true),
+                 Input(key: "labor", label: "Cena rada", placeholder: "npr. 3000", kind: .amount, optional: true),
+                 Input(key: "partsPrice", label: "Cena delova", placeholder: "npr. 8500", kind: .amount, optional: true),
+                 Input(key: "staff", label: "Serviser", placeholder: "ime i prezime", kind: .text, remember: true)],
+        copies: 2,
+        note: "Broj naloga raste sam, od poslednjeg odštampanog. Prazna polja ostaju kao linije za upis rukom.",
+        business: true, staff: [("Klijent", "client"), ("Serviser", "staff")],
+        body: { d in
+            d.articleCount = 0
+            let money = { (k: String) in Int(d.text(k).filter(\.isNumber)) }
+            // "3.000 EUR": on a work order the amount in words only takes room
+            let price = { (n: Int?) in n.map { ContractText.amount($0, currency: d.currency).components(separatedBy: " (").first ?? "" } ?? "" }
+            let lines = "______________________________________________________________________________\n______________________________________________________________________________"
+            let total = money("labor") == nil && money("partsPrice") == nil ? nil : (money("labor") ?? 0) + (money("partsPrice") ?? 0)
+            let v = d.parties["vehicle"]
+            return [.title("RADNI NALOG br. \(d.text("number"))"),
+                    .intro("Datum prijema: \(ContractText.date(d.date)) godine\(d.place.isEmpty ? "" : ", \(d.place)")"),
+                    .field("Servis", d.text("firm")), .field("Klijent", d.text("client")), .field("Telefon", d.text("phone")),
+                    .article("Vozilo"),
+                    .field("Registarska oznaka", v?.value("Registarska oznaka") ?? ""),
+                    .field("Marka i model", [v?.value("Marka") ?? "", v?.value("Model") ?? ""].filter { !$0.isEmpty }.joined(separator: " ")),
+                    .field("Godina proizvodnje", v?.value("Godina proizvodnje") ?? ""),
+                    .field("Broj šasije", v?.value("Broj šasije") ?? ""),
+                    .field("Kilometraža", d.text("km").isEmpty ? "" : d.text("km") + " km"),
+                    .article("Prijavljeni kvar ili zahtev"), .para(d.text("complaint")),
+                    .article("Izvršeni radovi"), .para(d.text("work").isEmpty ? lines : d.text("work")),
+                    .article("Ugrađeni delovi"), .para(d.text("parts").isEmpty ? lines : d.text("parts")),
+                    .field("Cena rada", price(money("labor"))), .field("Cena delova", price(money("partsPrice"))),
+                    .field("Ukupno", price(total)),
+                    .para(""),
+                    .para("Klijent potpisom ovlašćuje servis da izvrši navedene radove. Za radove i delove koji nisu navedeni servis traži saglasnost klijenta pre izvođenja. Zamenjeni delovi se na zahtev vraćaju klijentu.")]
         })
 
     static let vehicleSale = ContractTemplate(
@@ -648,6 +692,7 @@ final class ContractDraft: ObservableObject {
             if i.remember, let v = UserDefaults.standard.string(forKey: Self.rememberKey(t, i)) { values[i.key] = v }
             if case .choice(let options) = i.kind { values[i.key] = options.first }
         }
+        if t.id == "workorder" { values["number"] = "\(UserDefaults.standard.integer(forKey: Self.workOrderKey) + 1)" }
         // End dates start ahead of today (a year for leases, less for short arrangements), never equal to the start
         let cal = Calendar.current
         let ahead: [String: DateComponents] = ["rental": DateComponents(day: 3), "rentacar": DateComponents(day: 3), "travel": DateComponents(day: 14), "work": DateComponents(month: 1),
@@ -658,6 +703,9 @@ final class ContractDraft: ObservableObject {
                 : Date())
         })
     }
+
+    /// The number of the last printed or saved work order; the next one starts above it.
+    static let workOrderKey = "workOrderLastNumber"
 
     static func rememberKey(_ t: ContractTemplate, _ i: ContractTemplate.Input) -> String { "form.\(t.id).\(i.key)" }
 
@@ -675,6 +723,10 @@ final class ContractDraft: ObservableObject {
                 notice = "Ovaj ugovor ne traži saobraćajnu dozvolu."; return
             }
             parties[r.key] = doc
+            if t.id == "workorder" {
+                if text("client").isEmpty { values["client"] = doc.field("Vlasnik") }
+                if text("phone").isEmpty, let p = VehicleStore.shared.find(doc)?.phone { values["phone"] = p }
+            }
         default:
             if let same = t.roles.first(where: { parties[$0.key]?.personalNumber == doc.personalNumber && $0.kind == .person }) {
                 notice = "Ova lična karta je već upisana (\(same.title)). Izvadite je i ubacite karticu sledeće osobe."
@@ -790,11 +842,14 @@ final class ContractDraft: ObservableObject {
 
     func pdf() throws -> Data {
         guard let t = template else { throw AppError("Šablon nije izabran.") }
+        if t.id == "workorder", let n = Int(text("number")), n > UserDefaults.standard.integer(forKey: Self.workOrderKey) {
+            UserDefaults.standard.set(n, forKey: Self.workOrderKey)
+        }
         let signers = t.roles.filter(\.signs).map { r -> (String, String) in
             let name = parties[r.key]?.fullName ?? ""
             guard let c = companies[r.key] else { return (r.title, name) }
             return (r.title, "\(c.name), \(c.position.isEmpty ? "zastupnik" : c.position) \(name)")
-        } + (t.staff.map { [($0.title, text($0.input))] } ?? [])
+        } + t.staff.map { ($0.title, text($0.input)) }
         return try Output.pdf(ContractText.render(t.body(self), signers: signers), margin: 64)
     }
 }
