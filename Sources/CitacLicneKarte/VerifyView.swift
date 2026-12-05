@@ -13,7 +13,7 @@ struct VerifyView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(t("Provera potpisa")).font(.system(size: 26, weight: .semibold)).tracking(-0.3)
+                    Text(t("Proveri potpis")).font(.system(size: 26, weight: .semibold)).tracking(-0.3)
                     Text(t("Proverite ko je potpisao PDF, kada, i da li je dokument menjan posle potpisa. Prepoznaje potpise ličnom kartom (MUP), potpis u oblaku (eID) i sertifikate Pošte."))
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
@@ -96,7 +96,7 @@ struct VerifyView: View {
             Divider()
             VStack(spacing: 0) {
                 row(s.isDocumentTimestamp ? "Izdao žig" : "Potpisao", s.signer)
-                if !s.issuer.isEmpty { row("Izdavalac sertifikata", s.issuer) }
+                if !s.issuer.isEmpty { row("Izdavalac sertifikata", verbatim(s.issuer)) }
                 if let d = s.signedAt { row("Vreme", Self.time(d) + (s.timeSource == .timestamp ? " (vremenski žig)" : s.timeSource == .signerClock ? " (prema satu na računaru potpisnika)" : "")) }
                 if s.qualified { row("Vrsta", "Kvalifikovani elektronski potpis") }
                 if let r = s.reason { row("Razlog", r) }

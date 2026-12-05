@@ -45,7 +45,7 @@ struct SignPDFView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(t("Elektronski potpis")).font(.system(size: 26, weight: .semibold)).tracking(-0.3)
+                    Text(t("Potpiši dokument")).font(.system(size: 26, weight: .semibold)).tracking(-0.3)
                     Text(t("Potpišite jedan ili više dokumenata sertifikatom sa lične karte, jednim PIN-om. Originali ostaju nepromenjeni, a potpisane kopije se čuvaju pored njih."))
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
@@ -143,7 +143,7 @@ struct SignPDFView: View {
         if let card, let cert {
             VStack(alignment: .leading, spacing: 4) {
                 Text(t(card.fullName)).font(.body.weight(.medium))
-                Text(t("Sertifikat važi do \(cert.expiryText) · \(cert.issuer)")).font(.callout).foregroundStyle(.secondary)
+                Text(t("Sertifikat važi do \(cert.expiryText) · \(verbatim(cert.issuer))")).font(.callout).foregroundStyle(.secondary)
                 if cert.daysLeft < 0 {
                     Label(t("Sertifikat je istekao. Potpis ne bi bio važeći."), systemImage: "xmark.octagon.fill").font(.callout).foregroundStyle(.red)
                 } else if cert.nonRepudiation == true && cert.qualified {

@@ -27,25 +27,28 @@ struct RootView: View {
             // Fixed part (reader and tools) on top; the read list below scrolls on its own.
             VStack(alignment: .leading, spacing: 2) {
                 SidebarRow(route: .live, selection: $monitor.route) {
-                    Label { Text(t("Čitač")) } icon: { StatusDot(color: monitor.state.color) }
+                    Label { Text(t("Kartica u čitaču")) } icon: { StatusDot(color: monitor.state.color) }
                 }
-                .help(t("Kartica u čitaču: podaci, štampa i PDF. Boja tačke pokazuje stanje čitača."))
-                section("Prijava i kartica")
+                .help(t("Podaci sa kartice koja je u čitaču: pregled, štampa i PDF. Boja tačke pokazuje stanje čitača."))
+                // Grouped by what a person wants to do, in plain words: own card, documents, work with clients.
+                section("Moja lična karta")
                 SidebarRow(route: .firefox, selection: $monitor.route) {
                     Label(t("Prijava na portale"), systemImage: firefox.systemDriver || firefox.ready ? "checkmark.seal" : "exclamationmark.triangle")
                 }
                 .help(t("Prijava ličnom kartom na eUpravu, ePorezi, eFakturu i druge državne portale."))
                 SidebarRow(route: .pin, selection: $monitor.route, locked: !license.allows(.pin)) { Label(t("Promena PIN-a"), systemImage: "key") }
                     .help(t("Promena PIN-a lične karte i broj preostalih pokušaja."))
-                section("Dokumenti")
-                SidebarRow(route: .sign, selection: $monitor.route, locked: !license.allows(.sign)) { Label(t("Elektronski potpis"), systemImage: "square.and.pencil") }
-                    .help(t("Elektronski potpis PDF-a i Word dokumenata ličnom kartom, jednim klikom."))
-                SidebarRow(route: .verify, selection: $monitor.route, locked: !license.allows(.verify)) { Label(t("Provera potpisa"), systemImage: "checkmark.shield") }
-                    .help(t("Proverava ko je potpisao PDF, da li potpis važi i da li je dokument menjan posle potpisa."))
-                SidebarRow(route: .contract, selection: $monitor.route, locked: !license.allows(.contracts)) { Label(t("Ugovori"), systemImage: "doc.text") }
-                    .help(t("Ugovori iz šablona: podaci sa kartica se upisuju sami."))
                 SidebarRow(route: .signature, selection: $monitor.route) { Label(t("Potpis u oblaku"), systemImage: "signature") }
                     .help(t("Besplatan državni potpis u oblaku (eID) i aplikacija ConsentID: kako se dobija i koristi."))
+                section("Dokumenti")
+                SidebarRow(route: .sign, selection: $monitor.route, locked: !license.allows(.sign)) { Label(t("Potpiši dokument"), systemImage: "square.and.pencil") }
+                    .help(t("Elektronski potpis PDF-a i Word dokumenata ličnom kartom, jednim klikom."))
+                SidebarRow(route: .verify, selection: $monitor.route, locked: !license.allows(.verify)) { Label(t("Proveri potpis"), systemImage: "checkmark.shield") }
+                    .help(t("Proverava ko je potpisao PDF, da li potpis važi i da li je dokument menjan posle potpisa."))
+                SidebarRow(route: .contract, selection: $monitor.route, locked: !license.allows(.contracts)) { Label(t("Ugovori"), systemImage: "doc.text") }
+                    .help(t("Ugovori između dve strane (kupoprodaja vozila ili stvari, zakup stana, zajam novca, priznanica): podaci sa kartica se upisuju sami."))
+                SidebarRow(route: .forms, selection: $monitor.route, locked: !license.allows(.forms)) { Label(t("Obrasci za firme"), systemImage: "list.clipboard") }
+                    .help(t("Identifikacija stranke, otkupni list, pristupnica, prijava za auto školu, sezonski i povremeni poslovi, komisiona prodaja vozila."))
                 section("Za firme")
                 SidebarRow(route: .guest, selection: $monitor.route, locked: !license.allows(.guest)) { Label(t("Prijava gosta"), systemImage: "bed.double") }
                     .help(t("Podaci gosta poređani kao u eTurista, za prepisivanje jednim klikom po polju."))
@@ -53,8 +56,6 @@ struct RootView: View {
                     .help(t("Članovi teretana, klubova i biblioteka: upis karticom, dolasci, fotografije, pretraga i statistika."))
                 SidebarRow(route: .autoType, selection: $monitor.route, locked: !license.allows(.autoType)) { Label(t("Upiši u formu"), systemImage: "keyboard") }
                     .help(t("Prečica ⌃⌥V kuca podatke sa kartice u bilo koji formular, polje po polje."))
-                SidebarRow(route: .forms, selection: $monitor.route, locked: !license.allows(.forms)) { Label(t("Obrasci za firme"), systemImage: "list.clipboard") }
-                    .help(t("Identifikacija stranke, otkupni list, pristupnica, prijava za auto školu, sezonski i povremeni poslovi, komisiona prodaja vozila."))
 
                 if !monitor.history.isEmpty {
                     let shown = monitor.history.filter { $0.matches(query) }
@@ -149,6 +150,8 @@ struct RootView: View {
                 }
             }
             .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
+            // The window title follows the chosen script (the scene title stays Latin)
+            .navigationTitle(t("Čitač lične karte"))
         }
         .task {
             await license.refresh()
@@ -327,7 +330,7 @@ struct LiveView: View {
                 Prompt(symbol: "creditcard", tint: .orange, pulse: true,
                        title: "Ubacite karticu u čitač",
                        text: "Lična karta, zdravstvena knjižica ili saobraćajna dozvola, čipom prema čitaču. Čitanje počinje samo.",
-                       footnote: "Čitač: \(monitor.readerName)")
+                       footnote: "Čitač: \(verbatim(monitor.readerName))")
             case .reading(let step):
                 ReadingProgress(step: step)
             case .unreadableCard:
@@ -445,6 +448,7 @@ struct DocumentView: View {
                     }
                 }
                 if doc.kind == .medical { medicalNote }
+                if doc.kind == .vehicle { vehicleNote }
                 if doc.kind != .medical && doc.kind != .vehicle,
                    doc.loginCertificate != nil || pinTries != nil {
                     CertificatePanel(doc: doc, pinTries: pinTries)
@@ -573,6 +577,37 @@ struct DocumentView: View {
         .background(RoundedRectangle(cornerRadius: 10).fill(.blue.opacity(0.08)))
     }
 
+    /// What to do next with a saobraćajna: a contract with the vehicle already filled in, and where its validity really is.
+    private var vehicleNote: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "info.circle").foregroundStyle(.blue)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(t("Saobraćajna dozvola ne mora da se menja kada istekne datum na njoj. Do kada važi registracija piše na registracionoj nalepnici i potvrdi o registraciji, ne na čipu."))
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    Button(t("Ugovor o kupoprodaji vozila")) { open(ContractTemplate.vehicleSale, route: .contract) }
+                        .buttonStyle(SoftButtonStyle(prominent: true))
+                        .help(t("Otvara ugovor sa podacima ovog vozila. Zatim ubacite lične karte prodavca i kupca."))
+                    Button(t("Komisiona prodaja")) { open(ContractTemplate.consignment, route: .forms) }
+                        .buttonStyle(SoftButtonStyle())
+                        .help(t("Obrazac za auto plac: vlasnik daje vozilo na prodaju."))
+                    Button(t("Kopiraj broj šasije")) { copy(doc.value("Broj šasije")) }.buttonStyle(SoftButtonStyle())
+                        .disabled(doc.value("Broj šasije").isEmpty)
+                        .help(t("Broj šasije (VIN) za proveru istorije vozila, osiguranje ili servis."))
+                }
+            }
+        }
+        .font(.callout)
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 10).fill(.blue.opacity(0.08)))
+    }
+
+    private func open(_ template: ContractTemplate, route: Route) {
+        ContractDraft.shared.start(template)
+        ContractDraft.shared.take(doc)
+        monitor.route = route
+    }
+
     private func copy(_ s: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(s, forType: .string)
@@ -614,6 +649,10 @@ struct ValidityChip: View {
     let doc: CardDocument
     var body: some View {
         let (text, color): (String, Color) = {
+            // A vehicle card does not expire in practice; the registration sticker does, and it is not on the chip.
+            if doc.kind == .vehicle {
+                return doc.expiry == VehicleCard.noEnd ? ("Saobraćajna bez roka važenja", .green) : ("Na kartici: važi do \(doc.expiry)", .secondary)
+            }
             guard let days = doc.daysLeft else { return ("Važi do: \(doc.expiry)", .secondary) }
             if days < 0 { return ("Istekla \(doc.expiry)", .red) }
             if days <= 60 { return ("Ističe za \(days) \(days == 1 ? "dan" : "dana") (\(doc.expiry))", .orange) }

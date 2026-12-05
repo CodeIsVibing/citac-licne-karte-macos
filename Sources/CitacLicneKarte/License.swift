@@ -293,7 +293,7 @@ struct LicenseView: View {
     }
 
     private var pageButton: some View {
-        Button(t("Moja licenca na webu")) { NSWorkspace.shared.open(License.pageURL) }
+        Button(t("Moja licenca na internetu")) { NSWorkspace.shared.open(License.pageURL) }
             .buttonStyle(SoftButtonStyle())
             .help(t("Stranica sa paketom, rokom i Mac-om na kom je ključ. Tu se ključ oslobađa sa Mac-a koji više ne koristite."))
     }

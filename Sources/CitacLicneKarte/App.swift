@@ -455,11 +455,21 @@ enum SelfTest {
                 check(f["Zapremina motora (cm³)"] == "1598" && f["Snaga motora (kW)"] == "85", "vehicle engine (merged 71)")
                 check(f["Boja"] == "BELA" && f["Godina proizvodnje"] == "2018", "vehicle 72 merge + 2-byte tag")
                 check(f["Broj šasije"] == "TMBJJ7NE0J0123456", "vehicle VIN")
+                check(d.field("Vlasnik") == "PETAR PETROVIĆ" && d.field("Marka i model") == "ŠKODA OCTAVIA", "vehicle composite fields")
+                check(AutoType.values(d, fields: ["Registarska oznaka", "Godina proizvodnje"]) == ["BG123AB", "2018"], "vehicle typing")
+                let wv = WordTemplate.values(nil, vehicle: d)
+                check(wv["registarska_oznaka"] == "BG123AB" && wv["broj_sasije"] == "TMBJJ7NE0J0123456" && wv["ime"] == nil, "vehicle word marks")
             } catch { check(false, "vehicle read: \(error)") }
+            if let n = try? BER.parse(ber([0x71], txt([0x81], "NS001AA") + txt([0x8D], "99991231"))) {
+                let v = VehicleCard.make(n)
+                check(v.expiry == VehicleCard.noEnd && v.daysLeft == nil, "vehicle without end date \(v.expiry)")
+            } else { check(false, "vehicle 9999 parse") }
 
             check(Script.cyrillic("Ime jednog roditelja") == "Име једног родитеља", "cyrillic \(Script.cyrillic("Ime jednog roditelja"))")
             check(Script.cyrillic("JMBG") == "ЈМБГ" && Script.cyrillic("Nj") == "Њ", "acronym")
             check(Script.cyrillic("Datum promene adrese") == "Датум промене адресе", "cyrillic 2")
+            check(Script.cyrillic("Čitač: \(verbatim("Generic EMV Smartcard Reader")) radi") == "Читач: \(verbatim("Generic EMV Smartcard Reader")) ради", "verbatim stays Latin")
+            check(Script.cyrillic("Word (.docx, .doc), RTF i HTML") == "Word (.docx, .doc), RTF и HTML", "formats stay Latin")
             check(Script.latin("ЉУБИЦА Њежић, Џаковић") == "LJUBICA Nježić, Džaković", "latin \(Script.latin("ЉУБИЦА Њежић, Џаковић"))")
             check(Script.cyrillic("Prijava u Safari-ju preko eid.gov.rs i ConsentID, fajl test.pdf") == "Пријава у Safari-ју преко eid.gov.rs и ConsentID, фајл test.pdf",
                   "cyrillic keeps names \(Script.cyrillic("Prijava u Safari-ju preko eid.gov.rs i ConsentID, fajl test.pdf"))")
@@ -591,7 +601,11 @@ enum Probe {
                 let d = try await reader.read()
                 print("kind:", d.kind.rawValue, "| photo bytes:", d.photo?.count ?? 0,
                       "| photo decodes:", d.photo.flatMap { NSImage(data: $0) } != nil, "| daysLeft:", d.daysLeft.map(String.init) ?? "nil")
-                for g in d.groups { print("[\(g.title)]"); for f in g.fields { print("  \(f.label): \(mask(f.value)) (\(f.value.count))") } }
+                for g in d.groups { print("[\(g.title)]"); for f in g.fields {
+                    // dates are not personal: show the year so expiry parsing can be checked
+                    let shown = f.label.hasPrefix("Važi") || f.label.hasPrefix("Datum izdavanja") ? String(f.value.suffix(5)) : mask(f.value)
+                    print("  \(f.label): \(shown) (\(f.value.count))")
+                } }
                 if d.kind != .medical {
                     print("pin tries left:", (try? await reader.pinTriesLeft()).flatMap { $0 }.map(String.init) ?? "nil")
                     for (c, key) in (try? await reader.identities()) ?? [] {

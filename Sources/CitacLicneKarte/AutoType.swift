@@ -14,9 +14,18 @@ final class AutoType: ObservableObject {
                             "Pol", "Prebivalište", "Državljanstvo", "Broj dokumenta", "Dokument izdaje", "Datum izdavanja", "Važi do",
                             "LBO", "Broj zdravstvene kartice"]
     static let defaultOn: Set<String> = ["Ime", "Prezime", "JMBG", "Datum rođenja", "Prebivalište", "Broj dokumenta"]
+    /// Fields typed from a vehicle registration card (saobraćajna), its own list and order.
+    nonisolated static let vehicleFields = ["Registarska oznaka", "Marka", "Model", "Marka i model", "Broj šasije", "Broj motora",
+                                "Godina proizvodnje", "Datum prve registracije", "Boja", "Kategorija", "Zapremina motora (cm³)",
+                                "Snaga motora (kW)", "Pogonsko gorivo", "Masa (kg)", "Najveća dozvoljena masa (kg)",
+                                "Broj mesta za sedenje", "Vlasnik", "Adresa vlasnika", "JMBG / matični broj vlasnika", "Korisnik",
+                                "Broj saobraćajne"]
+    static let vehicleDefaultOn: Set<String> = ["Registarska oznaka", "Marka", "Model", "Broj šasije", "Godina proizvodnje"]
 
     @Published var order: [String] { didSet { UserDefaults.standard.set(order, forKey: "autoTypeOrder") } }
     @Published var on: Set<String> { didSet { UserDefaults.standard.set(Array(on), forKey: "autoTypeOn") } }
+    @Published var vehicleOrder: [String] { didSet { UserDefaults.standard.set(vehicleOrder, forKey: "autoTypeVehicleOrder") } }
+    @Published var vehicleOn: Set<String> { didSet { UserDefaults.standard.set(Array(vehicleOn), forKey: "autoTypeVehicleOn") } }
     @Published var useEnter: Bool { didSet { UserDefaults.standard.set(useEnter, forKey: "autoTypeEnter") } }
     @Published var enabled: Bool { didSet { UserDefaults.standard.set(enabled, forKey: "autoTypeEnabled"); register() } }
     @Published private(set) var trusted = AXIsProcessTrusted()
@@ -35,11 +44,16 @@ final class AutoType: ObservableObject {
         // Saved order first, fields added in later versions at the end
         order = saved.filter(Self.allFields.contains) + Self.allFields.filter { !saved.contains($0) }
         on = Set(d.stringArray(forKey: "autoTypeOn") ?? Array(Self.defaultOn))
+        let savedV = d.stringArray(forKey: "autoTypeVehicleOrder") ?? []
+        vehicleOrder = savedV.filter(Self.vehicleFields.contains) + Self.vehicleFields.filter { !savedV.contains($0) }
+        vehicleOn = Set(d.stringArray(forKey: "autoTypeVehicleOn") ?? Array(Self.vehicleDefaultOn))
         useEnter = d.bool(forKey: "autoTypeEnter")
         enabled = d.object(forKey: "autoTypeEnabled") as? Bool ?? true
     }
 
     var selected: [String] { order.filter(on.contains) }
+    var vehicleSelected: [String] { vehicleOrder.filter(vehicleOn.contains) }
+    func selected(for doc: CardDocument) -> [String] { doc.kind == .vehicle ? vehicleSelected : selected }
 
     /// What is typed for a document: values of the chosen fields, in order, in the app's script.
     /// Dates lose the trailing dot ("01.01.1990"), the form most date fields accept.
@@ -84,13 +98,13 @@ final class AutoType: ObservableObject {
         refreshTrust()
         guard !typing, License.shared.allows(.autoType) else { return }
         guard trusted else { lastEvent = "macOS još nije dozvolio kucanje. Otvorite „Upiši u formu“ i kliknite „Dozvoli“."; NSSound.beep(); return }
-        guard let doc = monitor?.current, doc.kind != .vehicle else { lastEvent = "Nema očitane lične karte ili knjižice."; NSSound.beep(); return }
+        guard let doc = monitor?.current else { lastEvent = "Nema očitane kartice."; NSSound.beep(); return }
         typing = true; defer { typing = false }
         // The user still holds ⌃⌥ from the shortcut: wait until they are released, or letters become shortcuts
         for _ in 0..<40 where !CGEventSource.flagsState(.combinedSessionState).intersection([.maskControl, .maskAlternate, .maskCommand]).isEmpty {
             try? await Task.sleep(for: .milliseconds(25))
         }
-        let vals = Self.values(doc, fields: selected)
+        let vals = Self.values(doc, fields: selected(for: doc))
         for (i, v) in vals.enumerated() {
             for ch in t(v) { post(unicode: String(ch)); try? await Task.sleep(for: .milliseconds(6)) }
             if i < vals.count - 1 { post(key: CGKeyCode(useEnter ? kVK_Return : kVK_Tab)); try? await Task.sleep(for: .milliseconds(60)) }
@@ -125,13 +139,15 @@ struct AutoTypeView: View {
     @ObservedObject private var auto = AutoType.shared
     @State private var sample = ""
     @State private var editing = false
+    /// Which list "Promeni polja" edits: the ID card one or the vehicle one. Follows the card in the reader.
+    @State private var vehicle = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(t("Upiši u formu")).font(.system(size: 26, weight: .semibold)).tracking(-0.3)
-                    Text(t("Otvorite formular u bilo kom programu ili na sajtu (hotelski program, rent-a-car, eTurista, prijava za auto školu), kliknite u prvo polje i pritisnite ⌃⌥V. Aplikacija ukuca podatke sa poslednje očitane kartice, polje po polje."))
+                    Text(t("Otvorite formular u bilo kom programu ili na sajtu (hotelski program, rent-a-car, eTurista, auto servis, osiguranje), kliknite u prvo polje i pritisnite ⌃⌥V. Aplikacija ukuca podatke sa poslednje očitane kartice, polje po polje. Lična karta i saobraćajna imaju svaka svoj spisak polja."))
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 if !auto.trusted {
@@ -172,18 +188,26 @@ struct AutoTypeView: View {
             }
             .padding(28).frame(maxWidth: 720, alignment: .leading).frame(maxWidth: .infinity)
         }
-        .onAppear { auto.refreshTrust() }
+        .onAppear { auto.refreshTrust(); vehicle = monitor.current?.kind == .vehicle }
+        .onChangeOf(monitor.current?.kind) { _, k in if let k { vehicle = k == .vehicle } }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in auto.refreshTrust() }
     }
 
     /// The chosen fields in one line; "Promeni polja" opens the full list with checkboxes and arrows
     /// (the order is the order of the form).
     private var fieldList: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let chosen = vehicle ? auto.vehicleSelected : auto.selected
+        return VStack(alignment: .leading, spacing: 8) {
+            Picker(t("Kartica"), selection: $vehicle) {
+                Text(t("Lična karta i knjižica")).tag(false)
+                Text(t("Saobraćajna dozvola")).tag(true)
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            .help(t("Svaka vrsta kartice ima svoj spisak polja. Prečica koristi spisak kartice koja je poslednja očitana."))
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(t("Polja koja se upisuju (\(auto.selected.count))")).font(.headline)
-                    Text(t(auto.selected.isEmpty ? "Nijedno polje nije izabrano." : auto.selected.joined(separator: ", ")))
+                    Text(t("Polja koja se upisuju (\(chosen.count))")).font(.headline)
+                    Text(t(chosen.isEmpty ? "Nijedno polje nije izabrano." : chosen.joined(separator: ", ")))
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
@@ -196,17 +220,19 @@ struct AutoTypeView: View {
     }
 
     private var fieldRows: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let order = vehicle ? $auto.vehicleOrder : $auto.order
+        let on = vehicle ? $auto.vehicleOn : $auto.on
+        return VStack(alignment: .leading, spacing: 6) {
             VStack(spacing: 0) {
-                ForEach(Array(auto.order.enumerated()), id: \.element) { i, f in
+                ForEach(Array(order.wrappedValue.enumerated()), id: \.element) { i, f in
                     HStack {
-                        Toggle(t(f), isOn: Binding(get: { auto.on.contains(f) }, set: { if $0 { auto.on.insert(f) } else { auto.on.remove(f) } }))
+                        Toggle(t(f), isOn: Binding(get: { on.wrappedValue.contains(f) }, set: { if $0 { on.wrappedValue.insert(f) } else { on.wrappedValue.remove(f) } }))
                             .toggleStyle(.checkbox)
                         Spacer()
-                        Button { auto.order.swapAt(i, i - 1) } label: { Image(systemName: "chevron.up") }
+                        Button { order.wrappedValue.swapAt(i, i - 1) } label: { Image(systemName: "chevron.up") }
                             .buttonStyle(.borderless).disabled(i == 0).help(t("Pomeri gore"))
-                        Button { auto.order.swapAt(i, i + 1) } label: { Image(systemName: "chevron.down") }
-                            .buttonStyle(.borderless).disabled(i == auto.order.count - 1).help(t("Pomeri dole"))
+                        Button { order.wrappedValue.swapAt(i, i + 1) } label: { Image(systemName: "chevron.down") }
+                            .buttonStyle(.borderless).disabled(i == order.wrappedValue.count - 1).help(t("Pomeri dole"))
                     }
                     .padding(.horizontal, 10).padding(.vertical, 5)
                     .background(i % 2 == 0 ? Color.primary.opacity(0.03) : .clear)
@@ -218,15 +244,17 @@ struct AutoTypeView: View {
     }
 
     @ViewBuilder private var preview: some View {
-        if let d = monitor.current, d.kind != .vehicle {
-            let vals = AutoType.values(d, fields: auto.selected)
+        if let d = monitor.current, (d.kind == .vehicle) == vehicle {
+            let fields = auto.selected(for: d)
+            let vals = AutoType.values(d, fields: fields)
             VStack(alignment: .leading, spacing: 4) {
                 Text(t("Biće upisano")).font(.headline)
-                Text(zip(auto.selected, vals).map { t($0) + ": " + (t($1).isEmpty ? "(prazno)" : t($1)) }.joined(separator: "\n"))
+                Text(zip(fields, vals).map { t($0) + ": " + (t($1).isEmpty ? "(prazno)" : t($1)) }.joined(separator: "\n"))
                     .font(.callout.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
             }
         } else {
-            Text(t("Ubacite ličnu kartu da vidite šta će biti upisano.")).font(.callout).foregroundStyle(.secondary)
+            Text(t(vehicle ? "Ubacite saobraćajnu dozvolu da vidite šta će biti upisano." : "Ubacite ličnu kartu da vidite šta će biti upisano."))
+                .font(.callout).foregroundStyle(.secondary)
         }
     }
 }

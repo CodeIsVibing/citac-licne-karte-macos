@@ -61,6 +61,10 @@ struct CardDocument: Identifiable, Hashable, Codable {
         case "Državljanstvo": kind == .id ? "Republika Srbija" : value("Državljanstvo")
         case "Lični dokument": kind.rawValue
         case "Važi do": expiry
+        case "Marka i model": kind == .vehicle ? surname : value(label)
+        case "Vlasnik": [value("Ime"), value("Prezime ili naziv")].filter { !$0.isEmpty }.joined(separator: " ")
+        case "Adresa vlasnika": value("Adresa")
+        case "Korisnik": [value("Ime korisnika"), value("Prezime ili naziv korisnika")].filter { !$0.isEmpty }.joined(separator: " ")
         default: value(label)
         }
     }
@@ -252,10 +256,14 @@ enum MedicalCard {
 // MARK: - Vehicle registration card
 
 enum VehicleCard {
+    static let noEnd = "Bez roka važenja"
+
     static func make(_ t: BER.Node) -> CardDocument {
         let reg = t.string(0x71, 0x81)
         let make = t.string(0x71, 0xA3, 0x87), model = t.string(0x71, 0xA3, 0x89)
-        let expiry = formatYMD(t.string(0x71, 0x8D))
+        // New cards carry 9999 (issued without an end date); old dated ones stay valid by law as well.
+        let rawExpiry = t.string(0x71, 0x8D)
+        let expiry = rawExpiry.hasPrefix("9999") ? VehicleCard.noEnd : formatYMD(rawExpiry)
         var userSurname = t.string(0x71, 0xA1, 0xA9, 0x83), userName = t.string(0x71, 0xA1, 0xA9, 0x84)
         var userAddress = t.string(0x71, 0xA1, 0xA9, 0x85)
         if (userSurname + userName + userAddress).isEmpty {
@@ -341,6 +349,7 @@ enum Script {
         "Safari", "Chrome", "Brave", "Edge", "Firefox", "Vivaldi", "Adobe", "Reader", "Finder", "Mac", "macOS", "GitHub",
         "ConsentID", "Excel", "CSV", "PDF", "PAdES", "CMS", "eID", "ID", "CA", "OK", "Cmd", "Launchpad", "Terminal",
         "System", "Settings", "Notifications", "Always", "Allow", "Shut", "Down", "Preview", "SEF", "RFZO", "Mobi", "SMS",
+        "Auth", "Sign", "OpenDocument", "RTF", "HTML", "doc", "docx", "odt", "rtf", "html", "USB", "SmartBox", "Acrobat",
     ]
 
     /// Text in the script the user picked. Card data is converted too.
@@ -366,6 +375,13 @@ enum Script {
     /// Serbian Latin to Cyrillic. Web addresses, file names and the names in `keepLatin` stay as they are,
     /// and so does any word with q, w, x or y (a foreign word).
     static func cyrillic(_ s: String) -> String {
+        // Text wrapped by verbatim() (reader and certificate names) stays exactly as it is.
+        if s.contains("\u{2068}") {
+            return s.split(separator: "\u{2068}", omittingEmptySubsequences: false).enumerated().map { i, part in
+                guard i > 0, let end = part.firstIndex(of: "\u{2069}") else { return cyrillic(String(part)) }
+                return "\u{2068}" + String(part[...end]) + cyrillic(String(part[part.index(after: end)...]))
+            }.joined()
+        }
         var out = "", word = "", chunk = ""
         func flushWord() {
             if word.isEmpty { return }
@@ -401,6 +417,9 @@ enum Script {
 
 /// Shorthand for views: text in the script the user picked.
 func t(_ s: String) -> String { Script.ui(s) }
+
+/// Marks a name (reader, certificate issuer) that t() must leave in its own script and spelling.
+func verbatim(_ s: String) -> String { "\u{2068}\(s)\u{2069}" }
 
 enum CSV {
     /// Any table for Excel: ";" separator, quoted cells, UTF-8 BOM.

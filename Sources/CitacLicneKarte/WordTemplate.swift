@@ -4,8 +4,8 @@ import UniformTypeIdentifiers
 /// A firm's own Word document with marks such as {{ime}} or {{jmbg}}: the app fills them with
 /// the data of a read card and saves a new .docx. The template itself is never changed.
 enum WordTemplate {
-    /// Marks the app knows, in the order shown on screen: every card field plus today's date.
-    static let fields = AutoType.allFields + ["Danas"]
+    /// Marks the app knows, in the order shown on screen: every ID card field, every vehicle field, today's date.
+    static let fields = AutoType.allFields + AutoType.vehicleFields + ["Danas"]
 
     /// "Datum rođenja" -> "datum_rodjenja": lowercase, no diacritics, "_" for spaces. The same
     /// rule applies to the mark in the document, so {{Datum rođenja}} works as well.
@@ -16,9 +16,11 @@ enum WordTemplate {
         return folded.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).joined(separator: "_")
     }
 
-    static func values(_ doc: CardDocument, today: Date = Date()) -> [String: String] {
+    /// Person marks come from the ID card, vehicle marks from the saobraćajna: one document can use both.
+    static func values(_ doc: CardDocument?, vehicle: CardDocument? = nil, today: Date = Date()) -> [String: String] {
         var v: [String: String] = [:]
-        for f in AutoType.allFields { v[key(f)] = AutoType.values(doc, fields: [f])[0] }
+        if let doc { for f in AutoType.allFields { v[key(f)] = AutoType.values(doc, fields: [f])[0] } }
+        if let vehicle { for f in AutoType.vehicleFields { v[key(f)] = AutoType.values(vehicle, fields: [f])[0] } }
         v[key("Danas")] = String(ContractText.date(today).dropLast())
         return v
     }
@@ -100,7 +102,7 @@ struct OwnTemplates: View {
                 Button(t("Dodaj šablon…")) { add() }.buttonStyle(SoftButtonStyle(prominent: false)).fixedSize()
                     .help(t("Izaberite Word dokument (.docx) sa oznakama kao {{ime}} ili {{jmbg}}."))
             }
-            Text(t("Napišite dokument u Word-u kako vam odgovara, a na mesta za podatke stavite oznake u dvostrukim vitičastim zagradama, na primer {{ime}}, {{prezime}}, {{jmbg}}. Aplikacija napravi nov popunjen dokument; vaš šablon ostaje nepromenjen."))
+            Text(t("Napišite dokument u Word-u kako vam odgovara, a na mesta za podatke stavite oznake u dvostrukim vitičastim zagradama, na primer {{ime}}, {{prezime}}, {{jmbg}} ili {{registarska_oznaka}}. Aplikacija napravi nov popunjen dokument; vaš šablon ostaje nepromenjen. Podaci o osobi dolaze sa poslednje očitane lične karte, a podaci o vozilu sa poslednje očitane saobraćajne."))
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Button(t(showMarks ? "Sakrij oznake" : "Prikaži sve oznake")) { showMarks.toggle() }.buttonStyle(.plain).foregroundStyle(Color.brand).font(.callout)
             if showMarks {
@@ -114,8 +116,8 @@ struct OwnTemplates: View {
                     Spacer()
                     Button(t("Popuni")) { fill(path) }
                         .buttonStyle(SoftButtonStyle(prominent: true)).fixedSize()
-                        .disabled(person == nil)
-                        .help(t(person == nil ? "Prvo ubacite ličnu kartu." : "Popunjava šablon podacima sa očitane kartice i čuva nov dokument."))
+                        .disabled(person == nil && vehicle == nil)
+                        .help(t(person == nil && vehicle == nil ? "Prvo ubacite ličnu kartu ili saobraćajnu." : "Popunjava šablon podacima sa očitanih kartica i čuva nov dokument."))
                     Button { saved = paths.filter { $0 != path }.joined(separator: "\n") } label: { Image(systemName: "xmark") }
                         .buttonStyle(.borderless).help(t("Uklanja šablon sa spiska (fajl ostaje gde jeste)."))
                 }
@@ -131,7 +133,12 @@ struct OwnTemplates: View {
         .background(RoundedRectangle(cornerRadius: 10).stroke(.separator))
     }
 
-    private var person: CardDocument? { monitor.current.flatMap { $0.kind == .vehicle ? nil : $0 } }
+    /// The latest card of each sort: the one in the reader, otherwise the newest in the read list.
+    private func latest(vehicle: Bool) -> CardDocument? {
+        ([monitor.current].compactMap { $0 } + monitor.history).first { ($0.kind == .vehicle) == vehicle }
+    }
+    private var person: CardDocument? { latest(vehicle: false) }
+    private var vehicle: CardDocument? { latest(vehicle: true) }
 
     private func add() {
         let panel = NSOpenPanel()
@@ -142,18 +149,18 @@ struct OwnTemplates: View {
     }
 
     private func fill(_ path: String) {
-        guard let doc = person else { return }
+        guard person != nil || vehicle != nil else { return }
         let template = URL(fileURLWithPath: path)
         let panel = NSSavePanel()
         panel.allowedContentTypes = [UTType(filenameExtension: "docx")].compactMap { $0 }
-        panel.nameFieldStringValue = template.deletingPathExtension().lastPathComponent + " - " + t(doc.fullName) + ".docx"
+        panel.nameFieldStringValue = template.deletingPathExtension().lastPathComponent + " - " + t((person ?? vehicle)!.fullName) + ".docx"
         panel.directoryURL = template.deletingLastPathComponent()
         guard panel.runModal() == .OK, let out = panel.url else { return }
         guard out.standardizedFileURL != template.standardizedFileURL else {
             message = ("Izaberite drugo ime: šablon se ne menja.", false); return
         }
         do {
-            let values = WordTemplate.values(doc).mapValues { t($0) }
+            let values = WordTemplate.values(person, vehicle: vehicle).mapValues { t($0) }
             let unknown = try WordTemplate.make(template: template, output: out, values: values)
             message = unknown.isEmpty ? ("Sačuvano: \(out.lastPathComponent)", true)
                                       : ("Sačuvano, ali ove oznake aplikacija ne zna: \(unknown.sorted().map { "{{\($0)}}" }.joined(separator: ", ")).", false)

@@ -279,8 +279,25 @@ final class CardMonitor: ObservableObject {
             ]),
             FieldGroup(title: "Osiguranje", fields: [Field(label: "Overena do (upisano na kartici)", value: "30.06.2026.")]),
         ])
-        history = [idDoc, med]
-        current = idDoc
+        let car = CardDocument(kind: .vehicle, givenName: "BG123AB", surname: "ŠKODA OCTAVIA", personalNumber: "TMBJJ7NE0J0123456",
+                               photo: nil, expiry: VehicleCard.noEnd, groups: [
+            FieldGroup(title: "Podaci o dokumentu", fields: [
+                Field(label: "Registarska oznaka", value: "BG123AB"), Field(label: "Datum izdavanja", value: "10.03.2021."),
+                Field(label: "Važi do", value: VehicleCard.noEnd), Field(label: "Saobraćajnu izdao", value: "PU ZA GRAD BEOGRAD"),
+            ]),
+            FieldGroup(title: "Vlasnik", fields: [
+                Field(label: "Prezime ili naziv", value: "PETROVIĆ"), Field(label: "Ime", value: "PETAR"),
+                Field(label: "Adresa", value: "BEOGRAD, KRUNSKA 12"),
+            ]),
+            FieldGroup(title: "Vozilo", fields: [
+                Field(label: "Marka", value: "ŠKODA"), Field(label: "Model", value: "OCTAVIA"), Field(label: "Kategorija", value: "PUTNIČKO VOZILO"),
+                Field(label: "Godina proizvodnje", value: "2018"), Field(label: "Boja", value: "BELA"),
+                Field(label: "Broj šasije", value: "TMBJJ7NE0J0123456"), Field(label: "Zapremina motora (cm³)", value: "1598"),
+                Field(label: "Snaga motora (kW)", value: "85"), Field(label: "Pogonsko gorivo", value: "DIZEL"),
+            ]),
+        ])
+        history = [idDoc, med, car]
+        current = CommandLine.arguments.contains("--demo-vehicle") ? car : idDoc
         state = .read
     }
 }

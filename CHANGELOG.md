@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.28.0 (2026-12-05)
+
+- **Prozor se otvara tamo gde je zatvoren.** Stara sačuvana pozicija iz verzija 2.25 do 2.27 je pregazila tačnu, pa se prozor vraćao na ekran laptopa. Aplikacija sada sama pamti mesto i veličinu prozora, a ako taj ekran više nije priključen, prozor se otvara na glavnom ekranu.
+- **Jasnija bočna traka.** Stavke su grupisane po onome što korisnik želi da uradi: „Moja lična karta“ (prijava na portale, promena PIN-a, potpis u oblaku), „Dokumenti“ (potpiši dokument, proveri potpis, ugovori, obrasci za firme) i „Za firme“ (prijava gosta, evidencija članova, upiši u formu). „Čitač“ je sada „Kartica u čitaču“, a „Elektronski potpis“ i „Provera potpisa“ su „Potpiši dokument“ i „Proveri potpis“.
+- **Saobraćajna dozvola:** nove kartice imaju upisan rok sa godinom 9999, što je aplikacija prikazivala kao datum. Sada piše „Saobraćajna bez roka važenja“, a stara kartica sa datumom se više ne prikazuje kao istekla. Na ekranu saobraćajne su dugmad „Ugovor o kupoprodaji vozila“ i „Komisiona prodaja“ (vozilo je već upisano) i „Kopiraj broj šasije“.
+- **Upiši u formu sa saobraćajne:** ⌃⌥V kuca i podatke vozila (registarska oznaka, marka, model, broj šasije, broj motora, godina proizvodnje, vlasnik…), sa posebnim spiskom polja i redosledom.
+- **Word šabloni sa podacima vozila:** oznake kao {{registarska_oznaka}}, {{marka}}, {{broj_sasije}}, {{vlasnik}}. Podaci o osobi dolaze sa poslednje očitane lične karte, a o vozilu sa poslednje očitane saobraćajne, pa jedan dokument može da ima oboje.
+- **Ćirilica:** ime čitača, izdavalac sertifikata i nazivi formata (docx, RTF, HTML) ostaju latinicom umesto da se pretvaraju u „Генериц ЕМВ“. Naslov prozora prati izabrano pismo.
+
 ## v2.27.0 (2026-12-05)
 
 - **Članarina u evidenciji članova:** svaki član dobija datum do kog mu važi članarina. Meni „Članarina“ produžava za 1, 3, 6 ili 12 meseci (od dana posle trenutnog isteka, ili od danas ako je istekla) ili postavlja tačan datum. Kad se ubaci kartica, odmah se vidi „Članarina važi do …“ zeleno, narandžasto ako ističe za 7 dana, ili crveno „Članarina istekla“, uz zvučni signal. Nova kolona u tabeli, filter po članarini i brojači istekle i članarine koja uskoro ističe.
