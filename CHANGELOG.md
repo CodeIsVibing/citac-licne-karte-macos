@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.31.1 (2026-12-06)
+
+- **Podešavanja:** svaki deo („Opšte“, „Čitanje i štampa“, „Portali“) ponovo ima svoju ikonicu i naziv. U v2.31.0 sva tri su izgledala kao „Opšte“. Promena pisma dok su Podešavanja otvorena menja tekst odmah, a ikonice ostaju.
+- **Bočna traka:** u svakom delu stavke su poređane od najkraćeg naziva ka najdužem, na primer „Promena PIN-a“, „Potpis u oblaku“, „Prijava na portale“.
+
 ## v2.31.0 (2026-12-05)
 
 - **Ćirilica je podrazumevano pismo.** Izbor pisma je samo u Podešavanjima (Cmd + zarez), a „Ћирилица“ i „Latinica“ su uvek napisani svojim pismom. Preklopnik pisma je uklonjen sa ekrana kartice i iz menija.

@@ -31,33 +31,34 @@ struct RootView: View {
                 }
                 .help(t("Podaci sa kartice koja je u čitaču: pregled, štampa i PDF. Boja tačke pokazuje stanje čitača."))
                 // Grouped by what a person wants to do, in plain words: own card, documents, work with clients.
+                // Within a group, shortest name first.
                 section("Moja lična karta")
-                SidebarRow(route: .firefox, selection: $monitor.route) {
-                    Label(t("Prijava na portale"), systemImage: firefox.systemDriver || firefox.ready ? "checkmark.seal" : "exclamationmark.triangle")
-                }
-                .help(t("Prijava ličnom kartom na eUpravu, ePorezi, eFakturu i druge državne portale."))
                 SidebarRow(route: .pin, selection: $monitor.route, locked: !license.allows(.pin)) { Label(t("Promena PIN-a"), systemImage: "key") }
                     .help(t("Promena PIN-a lične karte i broj preostalih pokušaja."))
                 SidebarRow(route: .signature, selection: $monitor.route) { Label(t("Potpis u oblaku"), systemImage: "signature") }
                     .help(t("Besplatan državni potpis u oblaku (eID) i aplikacija ConsentID: kako se dobija i koristi."))
+                SidebarRow(route: .firefox, selection: $monitor.route) {
+                    Label(t("Prijava na portale"), systemImage: firefox.systemDriver || firefox.ready ? "checkmark.seal" : "exclamationmark.triangle")
+                }
+                .help(t("Prijava ličnom kartom na eUpravu, ePorezi, eFakturu i druge državne portale."))
                 section("Dokumenti")
-                SidebarRow(route: .sign, selection: $monitor.route, locked: !license.allows(.sign)) { Label(t("Potpiši dokument"), systemImage: "square.and.pencil") }
-                    .help(t("Elektronski potpis PDF-a i Word dokumenata ličnom kartom, jednim klikom."))
-                SidebarRow(route: .verify, selection: $monitor.route, locked: !license.allows(.verify)) { Label(t("Proveri potpis"), systemImage: "checkmark.shield") }
-                    .help(t("Proverava ko je potpisao PDF, da li potpis važi i da li je dokument menjan posle potpisa."))
                 SidebarRow(route: .contract, selection: $monitor.route, locked: !license.allows(.contracts)) { Label(t("Ugovori"), systemImage: "doc.text") }
                     .help(t("Ugovori između dve strane (kupoprodaja vozila ili stvari, zakup stana, zajam novca, priznanica): podaci sa kartica se upisuju sami."))
+                SidebarRow(route: .verify, selection: $monitor.route, locked: !license.allows(.verify)) { Label(t("Proveri potpis"), systemImage: "checkmark.shield") }
+                    .help(t("Proverava ko je potpisao PDF, da li potpis važi i da li je dokument menjan posle potpisa."))
+                SidebarRow(route: .sign, selection: $monitor.route, locked: !license.allows(.sign)) { Label(t("Potpiši dokument"), systemImage: "square.and.pencil") }
+                    .help(t("Elektronski potpis PDF-a i Word dokumenata ličnom kartom, jednim klikom."))
                 section("Za firme")
                 SidebarRow(route: .forms, selection: $monitor.route, locked: !license.allows(.forms)) { Label(t("Obrasci"), systemImage: "list.clipboard") }
                     .help(t("Identifikacija stranke, otkupni list, pristupnica, prijava za auto školu, sezonski i povremeni poslovi, komisiona prodaja vozila."))
                 SidebarRow(route: .guest, selection: $monitor.route, locked: !license.allows(.guest)) { Label(t("Prijava gosta"), systemImage: "bed.double") }
                     .help(t("Podaci gosta poređani kao u eTurista, za prepisivanje jednim klikom po polju."))
-                SidebarRow(route: .members, selection: $monitor.route, locked: !license.allows(.members)) { Label(t("Evidencija članova"), systemImage: "person.2") }
-                    .help(t("Članovi teretana, klubova i biblioteka: upis karticom, dolasci, fotografije, pretraga i statistika."))
-                SidebarRow(route: .vehicles, selection: $monitor.route, locked: !license.allows(.vehicles)) { Label(t("Evidencija vozila"), systemImage: "car.2") }
-                    .help(t("Za auto servise, vulkanizere, perionice i tehničke preglede: vozila sa saobraćajne, dolasci, kilometraža, sledeći servis."))
                 SidebarRow(route: .autoType, selection: $monitor.route, locked: !license.allows(.autoType)) { Label(t("Upiši u formu"), systemImage: "keyboard") }
                     .help(t("Prečica ⌃⌥V kuca podatke sa kartice u bilo koji formular, polje po polje."))
+                SidebarRow(route: .vehicles, selection: $monitor.route, locked: !license.allows(.vehicles)) { Label(t("Evidencija vozila"), systemImage: "car.2") }
+                    .help(t("Za auto servise, vulkanizere, perionice i tehničke preglede: vozila sa saobraćajne, dolasci, kilometraža, sledeći servis."))
+                SidebarRow(route: .members, selection: $monitor.route, locked: !license.allows(.members)) { Label(t("Evidencija članova"), systemImage: "person.2") }
+                    .help(t("Članovi teretana, klubova i biblioteka: upis karticom, dolasci, fotografije, pretraga i statistika."))
 
                 if !monitor.history.isEmpty {
                     let shown = monitor.history.filter { $0.matches(query) }

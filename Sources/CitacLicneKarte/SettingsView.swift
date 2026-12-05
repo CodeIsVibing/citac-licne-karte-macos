@@ -30,10 +30,14 @@ struct SettingsView: View {
     @State private var removeError: String?
 
     var body: some View {
+        // Every tab keeps a tag of its own. An .id() on a tab replaces its tag (all three looked like "Opšte"),
+        // and an .id() on the TabView loses the toolbar icons. The texts follow the script because this
+        // body reads `cyrillic` and the tab contents are computed in it.
+        let _ = cyrillic
         TabView {
-            general.id(cyrillic).tabItem { Label(t("Opšte"), systemImage: "gearshape") }
-            reading.id(cyrillic).tabItem { Label(t("Čitanje i štampa"), systemImage: "printer") }
-            portals.id(cyrillic).tabItem { Label(t("Portali"), systemImage: "globe") }
+            general.tabItem { Label(t("Opšte"), systemImage: "gearshape") }.tag(0)
+            reading.tabItem { Label(t("Čitanje i štampa"), systemImage: "printer") }.tag(1)
+            portals.tabItem { Label(t("Portali"), systemImage: "globe") }.tag(2)
         }
         .frame(width: 520)
     }
