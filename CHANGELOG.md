@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.32.2 (2026-12-06)
+
+- **GitHub projekat se zove eisprava-macos.** Komanda za instalaciju je sada `curl -fsSL https://raw.githubusercontent.com/CodeIsVibing/eisprava-macos/main/install.sh | bash`. Starija adresa i dalje radi, pa se ranije instalirane verzije ažuriraju bez ikakve promene.
+
 ## v2.32.1 (2026-12-06)
 
 - **Link ka stranici sa paketima** (dugme „Šta sadrži paket“ u aplikaciji i u emailu sa ključevima) vodi na queenofcompass.com/eisprava/, u skladu sa novim imenom. Ranije je vodio na adresu po imenu koje je bilo samo kandidat.

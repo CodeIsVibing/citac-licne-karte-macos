@@ -3,7 +3,7 @@ import PDFKit
 import SwiftUI
 
 enum Repo {
-    static let slug = "CodeIsVibing/citac-licne-karte-macos"
+    static let slug = "CodeIsVibing/eisprava-macos"
     static let installCommand = "curl -fsSL https://raw.githubusercontent.com/\(slug)/main/install.sh | bash"
     static var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev" }
 }

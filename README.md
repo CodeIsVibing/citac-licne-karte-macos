@@ -20,7 +20,7 @@ Podaci ostaju na vašem Mac-u. Aplikacija ih nigde ne šalje.
 2. Otvorite **Terminal** (Cmd + razmak, ukucajte „Terminal“, Enter) i nalepite:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/CodeIsVibing/citac-licne-karte-macos/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/CodeIsVibing/eisprava-macos/main/install.sh | bash
 ```
 
 3. Unesite lozinku Mac-a kada je Terminal zatraži. Dok kucate, slova se ne vide. To je normalno.

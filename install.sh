@@ -2,7 +2,7 @@
 # Installs or updates "eIsprava" (until 2.31 "Čitač lične karte") for macOS from GitHub:
 # the app (reads and prints Serbian ID, medical and vehicle cards), the card
 # driver for Safari/Chrome/Brave and the Firefox setup for eUprava login.
-# Usage: curl -fsSL https://raw.githubusercontent.com/CodeIsVibing/citac-licne-karte-macos/main/install.sh | bash
+# Usage: curl -fsSL https://raw.githubusercontent.com/CodeIsVibing/eisprava-macos/main/install.sh | bash
 #
 # The administrator password is asked only when it is needed: the first
 # Firefox setup, a new Firefox module, or an app folder this user cannot write.
@@ -10,9 +10,9 @@
 # code 3 in that case, and the app repeats it through the macOS password dialog.
 set -euo pipefail
 
-APP_VERSION="2.32.1"
-APP_SHA="b08c4caa09f263e4d95dedf245255a91feaf7fd7378191cfde06784c20d682b5"
-REPO="CodeIsVibing/citac-licne-karte-macos"
+APP_VERSION="2.32.2"
+APP_SHA="1d209bd45d9932fb3235c18f9bba8004d41d2f75efb92c2d654e88c9bd612235"
+REPO="CodeIsVibing/eisprava-macos"
 ZIP_URL="https://github.com/$REPO/releases/download/v$APP_VERSION/eIsprava-$APP_VERSION.zip"
 APP_NAME="eIsprava.app"
 APP_PATH="/Applications/$APP_NAME"

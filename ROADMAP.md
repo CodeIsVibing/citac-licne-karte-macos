@@ -7,7 +7,7 @@ Do v2.31 aplikacija se zvala „Čitač lične karte“. Promenjeno je sve što 
 Namerno ostaje staro:
 - **Bundle ID `rs.codeisvibing.citac-licne-karte`** i ID drajvera `….token`: od njih zavise dozvola za Pristupačnost (⌃⌥V), obaveštenja, keychain (Safari) i podešavanja. Nova vrednost bi korisniku obrisala sve to.
 - **Otisak računara za licencu** (`"citac-licne-karte:" + UUID`): promena bi svakom korisniku dala novu probu i odvezala ključeve.
-- **GitHub repo `CodeIsVibing/citac-licne-karte-macos`**: instalirane verzije ažuriranje traže baš tu (API i `install.sh` sa raw.githubusercontent.com). Preimenovanje repoa tek uz proveru da GitHub preusmerava i raw adrese.
+- **GitHub repo preimenovan 06.12.2026 u `CodeIsVibing/eisprava-macos`** (od v2.32.2 u kodu). Starije verzije i dalje traže `citac-licne-karte-macos`; provereno 06.12.2026 da GitHub preusmerava API (`releases/latest`), raw `install.sh` i preuzimanje zip-a. **Nikad ne praviti novi repo sa starim imenom**: to bi prekinulo preusmerenje i ažuriranje svih starijih instalacija. Lokalni folder projekta zadržava staro ime.
 - **Adresa Worker-a `citac-licne-karte-kontakt…workers.dev`**: ugrađena u instalirane verzije. Prelazak na sopstveni domen (npr. eisprava.rs) zajedno sa stranicom za kupovinu.
 - **Swift target `CitacLicneKarte`** i `CitacToken.appex`: unutrašnji nazivi, korisnik ih ne vidi.
 
