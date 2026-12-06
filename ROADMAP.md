@@ -83,6 +83,48 @@ Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikaci
 - **Adresa za podršku kupcima:** verovatno `<ime-aplikacije>@<qoc domen>`, zavisi od konačnog imena.
 
 
+## Zaštita programa i imena (TODO, 06.12.2026)
+
+Redosled je bitan: domeni i ugovor o pravima pre prve prodaje, žig pre veće reklame.
+
+1. **Domeni eisprava.rs i eisprava.com** (oba slobodna 06.12.2026). Registrovati odmah, pre nego što ime ode u javnost. Jedan registrar za sve (vidi odluku za Venitia domene).
+2. **Ko je vlasnik programa.** Kod piše Bojan lično, a prodavac je Queen of Compass (Irena, paušal). Bez pisanog ugovora autorska prava ostaju autoru, pa QoC prodaje tuđi program. Pre prve prodaje: ugovor o licenci (ili prenosu imovinskih autorskih prava) između autora i QoC, sa podelom prihoda i pravom na buduće verzije (Windows, Android).
+3. **Žig „eIsprava“** kod Zavoda za intelektualnu svojinu RS: verbalni znak, a kad bude logo i kombinovani. Klase 9 (softver) i 42 (softver kao usluga, razvoj), po potrebi 35. Pre prijave pretraga baze žigova Zavoda i WIPO Global Brand Database, i provera da ime ne liči na državne servise tako da izazove zabunu (eUprava, eID). Takse proveriti u važećoj tarifi Zavoda. Za tržišta van Srbije kasnije međunarodna prijava (Madridski sistem).
+4. **Autorsko pravo** nastaje samim stvaranjem programa. Dodatni dokaz datuma: deponovanje kod Zavoda (evidencija autorskih dela) ili datirani git tagovi i GitHub release-ovi, koji već postoje.
+5. **Izvorni kod u privatni repozitorijum** pre naplate (vidi „Prodaja i licenca“).
+6. **Uslovi korišćenja (licencni ugovor za kupce):** zabrana dekompajliranja i deljenja ključeva, ograničenje odgovornosti (nije zvanični softver MUP-a ni RFZO-a, ugovori i obrasci su šabloni, nisu pravni savet), pravo na prestanak licence pri zloupotrebi. Isti tekst i na stranici za kupovinu.
+7. **Tuđe licence:** Baš Čelik (MIT) i srb-id-pkcs11 (javno dobro) ostaju navedeni u aplikaciji i u LICENSE-THIRD-PARTY.txt.
+8. **Advokat:** potvrditi da su zamena za SmartBox (ePorezi) i čitanje protokola kartica dozvoljeni kao interoperabilnost, i pregledati uslove korišćenja i ugovor autor–QoC.
+
+## Šifra delatnosti (odluka čeka knjigovođu, 06.12.2026)
+
+- Prodaja licenci sopstvenog programa je **58.29 Izdavanje ostalog softvera**. 62.01 (od 2027. 62.10) je programiranje po narudžbini za klijente, što ovde nije slučaj.
+- U APR se upisuje samo pretežna delatnost. Ostale delatnosti se obavljaju i bez upisa, osim onih za koje zakon traži dozvolu. QoC zato ne mora odmah da menja ništa u APR-u.
+- Pretežna delatnost QoC je 74.10 i od nje zavisi paušal. Ako prodaja programa postane glavni prihod, menja se pretežna delatnost na 58.29, a sa njom i iznos paušala. Ovo proceniti sa knjigovođom pre početka prodaje.
+- Od 1.1.2027. važi nova klasifikacija (KD 2025, Uredba „Sl. glasnik RS“ 91/2026). APR sam usklađuje šifre bez zahteva i naknade. U januaru 2027. proveriti u APR-u koja je nova šifra dodeljena umesto 74.10.
+
+## YouTube kanal eIsprava (TODO, 06.12.2026)
+
+Kanal sa uputstvima, da se korisnici snađu bez pitanja. Svi snimci ekrana idu iz `--demo` režima (izmišljeni podaci), nikad sa prave kartice.
+
+- **Dugi videi (5 do 15 min):**
+  - Instalacija i prvo pokretanje (Terminal, lozinka, prva kartica).
+  - Pregled cele aplikacije za 10 minuta.
+  - Paketi: šta daje Besplatno, šta Lični, šta Poslovni, i kome šta treba.
+  - Po jedan video za svaku sekciju: Kartica u čitaču, Promena PIN-a, Potpis u oblaku, Prijava na portale (eUprava, ePorezi bez SmartBox-a), Ugovori, Proveri potpis, Potpiši dokument, Obrasci za firme, Prijava gosta (eTurista), Upiši u formu, Evidencija vozila (radni nalog, podsetnik za registraciju), Evidencija članova (članarina, dolasci), Podešavanja > Podaci (rezervna kopija, dnevnik), Licenca.
+  - Po branši: teretane i klubovi, hoteli i apartmani, rent-a-car, auto servisi i placevi, menjačnice i AML obveznici, knjigovođe.
+- **Kratki videi (15 do 60 s, 9:16):** jedna funkcija ili jedan savet po videu (kopiranje JMBG-a klikom, štampa odmah po čitanju, ⌃⌥V, potpis PDF-a za 10 sekundi, podsetnik za istek lične karte). Isti snimci idu i na Instagram i TikTok (skill `reels-creator`).
+- **Povezivanje:** link ka videu iz aplikacije (vodič „Šta mi treba?“, `.help` tekstovi), sa stranice za kupovinu i iz emaila sa ključevima.
+
+## Pronalaženje kupaca (TODO, 06.12.2026, pravno ograničeno)
+
+Ideja korisnika: sistem koji svakog dana uzima nove firme iz javnih registara i šalje im ponudu emailom.
+
+- **Pravno ograničenje:** Zakon o elektronskoj trgovini traži prethodni pristanak primaoca za komercijalne poruke emailom (kazna do 100.000 din za pravno lice, 20.000 za preduzetnika; vidi istraživanje u projektu Find Me Clients). Automatsko slanje ponude bez pristanka zato ne ide. Preduzetnici su fizička lica, pa je i njihov email zaštićen ZZPL-om.
+- **Javni registri:** masovno preuzimanje podataka sa APR pretrage može da krši uslove korišćenja. Proveriti otvorene podatke (data.gov.rs) i plaćene APR usluge za spisak novoosnovanih firmi.
+- **Dozvoljena verzija (predlog, čeka odluku):** dnevni spisak novih firmi po branšama kojima aplikacija koristi; prvi kontakt telefonom, ponuda emailom tek uz pristanak (isti tok kao Find Me Clients, websites/web-aps/find-me-clients). Uz to kanali bez pristanka po zakonu: YouTube, oglasi, SEO stranica, saradnja sa knjigovođama (oni osnivaju firme i preporučuju programe), uz proviziju po prodatoj licenci.
+- **Ne mešati sa slanjem mejlova kupcima** (ključevi posle kupovine, promena email adrese): to su transakcioni mejlovi i za njih treba servis za slanje sa QoC domena, vidi „TODO za prodaju“.
+
 ## TODO
 
 - **Promena vlasnika licence (dogovoreno 01.12.2026):** nalog je email adresa, licence (broj Mac-ova) pripadaju nalogu. Prenos licence na drugi Mac radi korisnik sam (odjava starog Mac-a). Promena email adrese naloga uz potvrdu sa obe adrese, na web stranici za kupce, ne u aplikaciji. Popust na količinu se računa po nalogu. Pravi se zajedno sa licencama.
