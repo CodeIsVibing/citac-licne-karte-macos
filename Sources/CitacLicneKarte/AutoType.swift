@@ -156,7 +156,7 @@ struct AutoTypeView: View {
                             Image(systemName: "hand.raised").font(.title2).foregroundStyle(.orange).frame(width: 28)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(t("macOS treba da dozvoli kucanje")).font(.headline)
-                                Text(t("U Podešavanjima sistema, pod Privatnost i bezbednost > Pristupačnost, uključite „Čitač lične karte“. Dozvola se daje jednom."))
+                                Text(t("U Podešavanjima sistema, pod Privatnost i bezbednost > Pristupačnost, uključite „eIsprava“. Dozvola se daje jednom."))
                                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                             }
                             Spacer()

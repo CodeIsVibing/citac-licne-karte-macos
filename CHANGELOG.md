@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.32.0 (2026-12-06)
+
+- **Novo ime: eIsprava.** Aplikacija se do sada zvala „Čitač lične karte“. Ažuriranje je automatsko: stara aplikacija se uklanja iz foldera Applications, nova se otvara sama, a evidencija članova i vozila, podešavanja, licenca, dozvola za „Upiši u formu“ i prijava u Safari-ju ostaju. Ikonicu stare aplikacije u Dock-u zamenite novom.
+- **Rezervna kopija evidencije** (Podešavanja > Podaci): članovi sa slikama, vozila, dolasci, članarine, brojač radnih naloga, zapamćena polja obrazaca i podsetnici za registraciju, u jednom fajlu zaštićenom lozinkom. Isti fajl prenosi evidenciju na drugi računar. Pri vraćanju kopije sadašnji podaci idu u Kantu.
+- **Dnevnik obrade podataka** (Podešavanja > Podaci): beleži očitavanje, štampu, čuvanje fajlova i promene u evidenciji, sa vremenom, vrstom dokumenta, imenom i početnim slovom prezimena. JMBG se ne beleži. Izvoz u Excel; zapisi stariji od 12 meseci se brišu sami.
+- **Izjava o obradi podataka:** gotov tekst za politiku privatnosti, oglasnu tablu ili inspekciju, sa dugmetom za kopiranje.
+- **Proba u boji:** „Proba: još N dana“ je zelena od 30 do 16 dana, narandžasta od 15 do 6 i crvena od 5 do 0.
+- **Licenca po računaru:** cene, ekran licence, email sa ključevima i stranica „Moja licenca“ govore o računaru umesto o Mac-u, jer ista licenca važi i za buduće verzije za druge sisteme.
+- **Snimak kartice za razvoj** (`--dump`, `--dump --full`, `--dump-replay`, `--dump-anon`): čuva sve što kartica daje bez PIN-a, šifrovano, da bi se kartica koja je dostupna samo par sati (oružni list) kasnije koristila kao virtuelna. Komande za PIN, potpis i upis kartici se nikad ne šalju.
+
 ## v2.31.1 (2026-12-06)
 
 - **Podešavanja:** svaki deo („Opšte“, „Čitanje i štampa“, „Portali“) ponovo ima svoju ikonicu i naziv. U v2.31.0 sva tri su izgledala kao „Opšte“. Promena pisma dok su Podešavanja otvorena menja tekst odmah, a ikonice ostaju.

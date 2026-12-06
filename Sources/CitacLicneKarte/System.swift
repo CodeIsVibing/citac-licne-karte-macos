@@ -79,7 +79,7 @@ enum FirefoxSetup {
             return .failure(AdminError.failed("Nedostaje setup-firefox.sh u aplikaciji."))
         }
         return await Admin.run("/bin/bash " + Admin.shellQuote(script),
-                               prompt: "Čitač lične karte podešava Firefox za prijavu ličnom kartom.")
+                               prompt: "eIsprava podešava Firefox za prijavu ličnom kartom.")
     }
 
     static func open(_ url: String) {
@@ -125,7 +125,7 @@ final class Updater: ObservableObject {
         state = .checking
         var req = URLRequest(url: URL(string: "https://api.github.com/repos/\(Repo.slug)/releases/latest")!, timeoutInterval: 15)
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        req.setValue("citac-licne-karte/\(Repo.version)", forHTTPHeaderField: "User-Agent")
+        req.setValue("eisprava/\(Repo.version)", forHTTPHeaderField: "User-Agent")
         guard let (data, rsp) = try? await URLSession.shared.data(for: req),
               (rsp as? HTTPURLResponse)?.statusCode == 200,
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -155,7 +155,7 @@ final class Updater: ObservableObject {
             state = .failed("Ažuriranje nije uspelo: " + (output.split(separator: "\n").last.map(String.init) ?? "greška \(code)"))
             return
         }
-        switch await Admin.run(command, prompt: "Čitač lične karte instalira novu verziju sa GitHub-a.") {
+        switch await Admin.run(command, prompt: "eIsprava instalira novu verziju sa GitHub-a.") {
         case .success: relaunch()
         case .failure(AdminError.cancelled): state = previous
         case .failure(let e): state = .failed(e.localizedDescription)
@@ -211,7 +211,7 @@ enum Output {
             guard let consumer = CGDataConsumer(data: data),
                   let ctx = CGContext(consumer: consumer, mediaBox: &box, [
                       kCGPDFContextTitle as String: doc.fullName,
-                      kCGPDFContextCreator as String: "Čitač lične karte",
+                      kCGPDFContextCreator as String: "eIsprava",
                   ] as CFDictionary) else { return }
             ctx.beginPDFPage(nil)
             draw(ctx)
@@ -321,6 +321,7 @@ enum Output {
     @MainActor
     static func print(_ doc: CardDocument, cyrillic: Bool, instant: Bool = false) {
         guard let pdf = PDFDocument(data: pdf(doc, cyrillic: cyrillic)) else { return }
+        ProcessingLog.add("Štampa", doc)
         let info = NSPrintInfo.shared.copy() as! NSPrintInfo
         info.topMargin = 0; info.bottomMargin = 0; info.leftMargin = 0; info.rightMargin = 0
         info.jobDisposition = .spool
@@ -342,7 +343,7 @@ enum Output {
         panel.directoryURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
-        do { try data.write(to: url); return url } catch { return nil }
+        do { try data.write(to: url); ProcessingLog.add("Sačuvan fajl", who: url.lastPathComponent); return url } catch { return nil }
     }
 }
 
@@ -352,6 +353,9 @@ enum Output {
 /// entitlement allows reading only that folder, never the read list or the member registry).
 enum DriverSettings {
     static let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("eIsprava drajver", isDirectory: true)
+    /// Folder of versions before 2.32 (app name "Čitač lične karte"); removed at launch.
+    static let legacyDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("Citac licne karte drajver", isDirectory: true)
     static let key = "publishSigning"
 
@@ -359,6 +363,7 @@ enum DriverSettings {
     /// when the card is next inserted: the system keeps the token until the card is removed.
     static func setPublishSigning(_ on: Bool) {
         let fm = FileManager.default
+        if Bundle.main.bundleURL.pathExtension == "app" { try? fm.removeItem(at: legacyDir) }
         guard on else { try? fm.removeItem(at: dir); return }
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         let data = try? PropertyListSerialization.data(fromPropertyList: [key: true], format: .xml, options: 0)
@@ -493,22 +498,44 @@ enum CertificateAutoSelect {
     }
 }
 
+// MARK: - Rename from "Čitač lične karte" (2.32)
+
+/// Versions before 2.32 lived in "/Applications/Čitač lične karte.app". When such a version updates
+/// itself, the installer leaves a link at the old path, because the old app reopens that path after
+/// the update. The new app removes the link once it runs.
+enum LegacyApp {
+    static let path = "/Applications/Čitač lične karte.app"
+
+    static func cleanUp() {
+        let fm = FileManager.default
+        guard Bundle.main.bundleURL.pathExtension == "app",
+              let target = try? fm.destinationOfSymbolicLink(atPath: path) else { return }
+        let resolved = URL(fileURLWithPath: target, relativeTo: URL(fileURLWithPath: "/Applications")).standardizedFileURL.path
+        if resolved == Bundle.main.bundleURL.standardizedFileURL.path { try? fm.removeItem(atPath: path) }
+    }
+}
+
 // MARK: - Open the app when a card is inserted
 
 /// Installs the per-user LaunchAgent that runs the bundled card watcher
-/// (Contents/Helpers/citac-licne-karte-macos-card-watcher). No password needed.
+/// (Contents/Helpers/eisprava-card-watcher). No password needed.
 enum CardWatcherAgent {
-    static let label = "rs.citac-licne-karte-macos.card-watcher"
+    static let label = "rs.eisprava.card-watcher"
+    /// Agent of versions before 2.32 (app name "Čitač lične karte"); removed at launch.
+    static let legacyLabel = "rs.citac-licne-karte-macos.card-watcher"
     static var enabled: Bool { UserDefaults.standard.object(forKey: "openOnCardInsert") as? Bool ?? true }
-    static var helper: String { Bundle.main.bundlePath + "/Contents/Helpers/citac-licne-karte-macos-card-watcher" }
-    static var plist: URL {
+    static var helper: String { Bundle.main.bundlePath + "/Contents/Helpers/eisprava-card-watcher" }
+    static func plist(_ label: String = label) -> URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents/\(label).plist")
     }
+    static var plist: URL { plist() }
 
     /// Called at launch and when the setting changes. Restarts the agent so an updated helper is used.
     static func apply() {
         Task.detached(priority: .utility) {
             let domain = "gui/\(getuid())"
+            launchctl(["bootout", "\(domain)/\(legacyLabel)"])
+            try? FileManager.default.removeItem(at: plist(legacyLabel))
             launchctl(["bootout", "\(domain)/\(label)"])
             guard enabled, FileManager.default.isExecutableFile(atPath: helper) else {
                 try? FileManager.default.removeItem(at: plist)
@@ -531,8 +558,10 @@ enum CardWatcherAgent {
 
     /// Stops the agent and deletes its plist (app removal).
     static func remove() {
-        launchctl(["bootout", "gui/\(getuid())/\(label)"])
-        try? FileManager.default.removeItem(at: plist)
+        for l in [label, legacyLabel] {
+            launchctl(["bootout", "gui/\(getuid())/\(l)"])
+            try? FileManager.default.removeItem(at: plist(l))
+        }
     }
 
     private static func launchctl(_ args: [String]) {

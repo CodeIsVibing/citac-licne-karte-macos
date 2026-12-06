@@ -145,6 +145,7 @@ final class MemberStore: ObservableObject {
         }
         members.append(m)
         save()
+        if outcome != .alreadyToday { ProcessingLog.add(outcome == .new ? "Upisan član" : "Dolazak člana", doc) }
         return (m, outcome)
     }
 
@@ -183,6 +184,7 @@ final class MemberStore: ObservableObject {
     }
 
     func delete(_ m: Member) {
+        ProcessingLog.add("Obrisan član", who: m.givenName + (m.surname.first.map { " \($0)." } ?? ""))
         members.removeAll { $0.id == m.id }
         try? FileManager.default.removeItem(at: photoURL(m))
         cache.removeObject(forKey: m.id as NSUUID)

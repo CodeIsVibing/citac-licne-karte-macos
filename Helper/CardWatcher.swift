@@ -1,6 +1,6 @@
-// citac-licne-karte-macos-card-watcher
-// Tiny background agent (LaunchAgent rs.citac-licne-karte-macos.card-watcher).
-// Opens "Čitač lične karte" and brings it to the front when a card is inserted, also when the
+// eisprava-card-watcher
+// Tiny background agent (LaunchAgent rs.eisprava.card-watcher).
+// Opens "eIsprava" and brings it to the front when a card is inserted, also when the
 // app already runs in the background, so people see right away that the card is being read.
 // Event driven (KVO on smart card slots), no polling. Turned off with the app's menu setting.
 import AppKit

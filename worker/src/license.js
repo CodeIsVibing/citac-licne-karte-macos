@@ -73,7 +73,7 @@ export async function handleLicense(req, env, path) {
     if (!lic) return json({ ok: false, error: "Ključ ne postoji. Proverite da li je prepisan tačno." }, 404);
     if (lic.until < Date.now()) return json({ ok: false, error: "Ključ je istekao. Obnovite pretplatu." }, 410);
     if (lic.mac && lic.mac !== m.mac) {
-      return json({ ok: false, error: `Ključ je već aktiviran na drugom Mac-u. Na tom Mac-u izaberite „Odjavi ovaj Mac“. Ako taj Mac više ne koristite, ključ oslobodite na stranici ${PAGE}.` }, 409);
+      return json({ ok: false, error: `Ključ je već aktiviran na drugom računaru. Na tom računaru izaberite „Odjavi ovaj računar“. Ako taj računar više ne koristite, ključ oslobodite na stranici ${PAGE}.` }, 409);
     }
     lic.mac = m.mac;
     lic.activated = Date.now();
@@ -98,7 +98,7 @@ async function customer(env, path, key) {
   if (!lic) return json({ ok: false, error: "Ključ ne postoji. Proverite da li je prepisan tačno." }, 404);
   const day = (t) => new Date(t).toLocaleDateString("sr-Latn-RS", { timeZone: "Europe/Belgrade", day: "numeric", month: "long", year: "numeric" });
   if (path === "/licenca/oslobodi") {
-    if (!lic.mac) return json({ ok: false, error: "Ključ nije aktiviran ni na jednom Mac-u." }, 409);
+    if (!lic.mac) return json({ ok: false, error: "Ključ nije aktiviran ni na jednom računaru." }, 409);
     const mac = lic.mac;
     delete lic.mac;
     lic.freed = Date.now();

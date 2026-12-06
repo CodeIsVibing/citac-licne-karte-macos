@@ -164,6 +164,7 @@ final class CardMonitor: ObservableObject {
 
     private func finishRead(_ doc: CardDocument) {
         current = doc
+        ProcessingLog.add("Očitana kartica", doc)
         // The same card read again moves to the top instead of a second row
         if License.shared.allows(.history) {
             history.removeAll { $0.sameData(as: doc) }
@@ -245,6 +246,7 @@ final class CardMonitor: ObservableObject {
     /// Empties the read list. The card in the reader stays on screen.
     func clearHistory() {
         history.removeAll()
+        ProcessingLog.add("Obrisana lista očitanih")
         if case .doc = route { route = .live }
     }
 
@@ -308,10 +310,19 @@ final class CardMonitor: ObservableObject {
 /// so it survives closing the app. Lists from earlier days are deleted at launch.
 /// Turned off with the "keepHistory" setting.
 enum HistoryStore {
-    static var dir: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Citac licne karte", isDirectory: true)
-    }
+    static let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    /// Data folder of versions before 2.32 (app name "Čitač lične karte").
+    static let legacyDir = support.appendingPathComponent("Citac licne karte", isDirectory: true)
+    /// Read list, member and vehicle registries, work order numbers. The old folder is moved here
+    /// once; if the move fails the old folder keeps being used, so no data is ever left behind.
+    /// Only the installed .app moves it: a debug binary or the self-test must never touch real data.
+    static let dir: URL = {
+        let new = support.appendingPathComponent("eIsprava", isDirectory: true)
+        let fm = FileManager.default
+        guard Bundle.main.bundleURL.pathExtension == "app", !CommandLine.arguments.contains("--self-test"),
+              !fm.fileExists(atPath: new.path), fm.fileExists(atPath: legacyDir.path) else { return new }
+        return (try? fm.moveItem(at: legacyDir, to: new)) != nil ? new : legacyDir
+    }()
     static var enabled: Bool { UserDefaults.standard.object(forKey: "keepHistory") as? Bool ?? true }
 
     private static func file(_ day: Date = Date()) -> URL {

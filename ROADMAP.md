@@ -1,5 +1,18 @@
 # Roadmap
 
+## Ime: eIsprava (odluka 06.12.2026, urađeno u v2.32.0)
+
+Do v2.31 aplikacija se zvala „Čitač lične karte“. Promenjeno je sve što korisnik vidi: ime i folder aplikacije (`/Applications/eIsprava.app`), izvršni fajl (`eIsprava`), zip u release-u (`eIsprava-X.Y.Z.zip`), pomoćni proces za otvaranje pri ubacivanju kartice (`eisprava-card-watcher`, LaunchAgent `rs.eisprava.card-watcher`), folderi podataka (`~/Library/Application Support/eIsprava` i `eIsprava drajver`), poruke, README, Worker (`APP`, stranica „Moja licenca“, `FROM`).
+
+Namerno ostaje staro:
+- **Bundle ID `rs.codeisvibing.citac-licne-karte`** i ID drajvera `….token`: od njih zavise dozvola za Pristupačnost (⌃⌥V), obaveštenja, keychain (Safari) i podešavanja. Nova vrednost bi korisniku obrisala sve to.
+- **Otisak računara za licencu** (`"citac-licne-karte:" + UUID`): promena bi svakom korisniku dala novu probu i odvezala ključeve.
+- **GitHub repo `CodeIsVibing/citac-licne-karte-macos`**: instalirane verzije ažuriranje traže baš tu (API i `install.sh` sa raw.githubusercontent.com). Preimenovanje repoa tek uz proveru da GitHub preusmerava i raw adrese.
+- **Adresa Worker-a `citac-licne-karte-kontakt…workers.dev`**: ugrađena u instalirane verzije. Prelazak na sopstveni domen (npr. eisprava.rs) zajedno sa stranicom za kupovinu.
+- **Swift target `CitacLicneKarte`** i `CitacToken.appex`: unutrašnji nazivi, korisnik ih ne vidi.
+
+Prelaz sa stare verzije: `install.sh` briše `/Applications/Čitač lične karte.app` i stari LaunchAgent. Kada ažuriranje pokrene stara verzija iz aplikacije, na staroj putanji ostaje link ka novoj, jer stara verzija posle ažuriranja otvara baš tu putanju; nova aplikacija briše link pri prvom pokretanju (`LegacyApp`). Folder podataka se premešta pri prvom pokretanju; ako premeštanje ne uspe, koristi se stari folder. Ikonica stare aplikacije u Dock-u ostaje kao „?“ i treba je zameniti ručno.
+
 Distribucija ostaje preko GitHub-a i Terminala, sa ad-hoc potpisom. Apple Developer članstvo se ne koristi.
 
 ## Gotovo u v2.0.0
@@ -43,12 +56,13 @@ Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikaci
   | Paket | Cena | Sadrži |
   |---|---|---|
   | Besplatno | 0, zauvek | čitanje svih kartica, prikaz, štampa, PDF, kopiranje |
-  | Lični | 1.990 din godišnje, 1 Mac | + prijava na eUpravu jednim klikom, potpis dokumenata sa pečatom, provera potpisa, ugovori, PIN i podsetnik pred istek sertifikata |
-  | Poslovni | 5.990 din godišnje po Mac-u | + štampa odmah po čitanju kartice, prijava gosta (eTurista), potpis više dokumenata odjednom, lista očitanih i izvoz u Excel, račun na firmu (eFaktura) |
+  | Lični | 1.990 din godišnje, 1 računar | + prijava na eUpravu jednim klikom, potpis dokumenata sa pečatom, provera potpisa, ugovori, PIN i podsetnik pred istek sertifikata |
+  | Poslovni | 5.990 din godišnje po računaru | + štampa odmah po čitanju kartice, prijava gosta (eTurista), potpis više dokumenata odjednom, lista očitanih i izvoz u Excel, račun na firmu (eFaktura) |
 
   Popust na količinu (Poslovni): 3 do 4 Mac-a 10%, 5 do 9 Mac-ova 20%, 10 i više 30%.
 - **Email sa ključevima posle kupovine:** šablon je gotov (`worker/src/license-email.js`): jedan email, ključevi grupisani po paketu, uz opis šta paket sadrži, uputstvo za aktivaciju i pregled porudžbine sa popustom. Umesto spiska funkcija, svaki paket ima dugme ka stranici o paketima. Naslov: „<ime> · Vaši licencni ključevi“. Probni primerak: zaštićena ruta `/licenca-pregled` (ključ u ~/Documents/kredencijali). Pre prodaje: slanje sa QoC domena (Cloudflare Email Sending), ne sa dynamiczenpath.com.
 - Za vreme testiranja sve ostaje javno (odluka 01.12.2026). Pre naplate: izvorni kod u novi privatni repozitorijum. Postojeći javni repozitorijum ostaje za gotove verzije i `install.sh`, jer instalirane aplikacije proveravaju ažuriranja baš tamo (GitHub API bez prijave ne vidi privatne repozitorijume).
+- **Automatsko godišnje produženje (pitanje 06.12.2026):** tehnički moguće ako Raiffeisen u ugovoru o internet prodaji odobri čuvanje kartice (tokenizacija) i naplatu koju pokreće prodavac (merchant initiated, recurring). Javna dokumentacija Raiffeisen Srbije to ne opisuje, pa se potvrđuje u razgovoru sa bankom. Uz to: jasan pristanak kupca pri prvoj kupovini, obaveštenje mejlom pre svake naplate i otkazivanje jednim klikom na „Moja licenca“. Rezerva bez banke: podsetnik 30 i 7 dana pre isteka sa linkom za plaćanje.
 - Naplata: Raiffeisen banka, internet plaćanje karticama (korisnik ima poslovni račun, nabavlja ugovor i tehničku dokumentaciju). Za sada prodaja samo u Srbiji, u dinarima. Prodavac: Queen of Compass (paušalac), podaci QoC na stranici i računima. Stranica za kupovinu u početku na QoC domenu.
 - Sve automatski (Cloudflare Worker): cena sa popustom na količinu se računa pre plaćanja, posle uplate se šalje licencni ključ, fiskalni račun i po potrebi eFaktura. Godišnja pretplata preko ponavljajućeg plaćanja sačuvanom karticom (Raiffeisen to navodi među funkcijama; potvrditi u ugovoru sa bankom) ili, rezervno, podsetnik sa linkom za plaćanje pred istek.
 - **Zaštita probe (v2.23.0):** početak probe čuva server po Mac-u, pa ponovna instalacija, brisanje podešavanja i „Ukloni aplikaciju“ ne daju novu probu. Bez ijednog odgovora servera proba traje 2 dana (lokalno, može se obnoviti brisanjem podešavanja na Mac-u koji nikad ne dođe do servera; prihvaćeno). Vreme se ne vraća ispod poslednjeg odgovora servera. Novi Mac dobija novu probu (namerno, proba je po Mac-u).
@@ -74,7 +88,8 @@ Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikaci
 - **Promena vlasnika licence (dogovoreno 01.12.2026):** nalog je email adresa, licence (broj Mac-ova) pripadaju nalogu. Prenos licence na drugi Mac radi korisnik sam (odjava starog Mac-a). Promena email adrese naloga uz potvrdu sa obe adrese, na web stranici za kupce, ne u aplikaciji. Popust na količinu se računa po nalogu. Pravi se zajedno sa licencama.
 - **Odluka (01.12.2026): lista očitanih se ne čuva duže od jednog dana.** Opcija „čuvaj 30 dana“ se ne pravi (tuđi lični podaci na Mac-u, mala korist; za čuvanje postoji izvoz u CSV).
 - **Slanje ugovora kupcu mejlom iz aplikacije: ne radi se** (odluka 02.12.2026: veći rizik od koristi, ugovor sadrži JMBG i adresu).
-- **Novo ime aplikacije:** korisnik želi ime u stilu „eŠalter“. Slobodni i bez upotrebe u Srbiji (02.12.2026): **ePult** (epult.rs slobodan, epult.com zauzet), **eIsprava** (.rs i .com slobodni), **eLična** (elicna.rs, elična.rs i elicna.com slobodni), mojŠalter (.rs i .com slobodni). Otpada ePečat (državni „e-Pečat u klaudu“). Kandidat „eŠalter“ (korisniku se dopada, još razmišlja). Provereno 02.12.2026: esalter.rs i ešalter.rs su slobodni, ali „eŠalter“ je već naziv državnog servisa Republičkog geodetskog zavoda (esalter.rgz.gov.rs), a esalter.com od 09.2026. koristi hrvatski servis za poreske obrasce. Rizik od zabune sa državom i spora oko imena.
+- **Novo ime aplikacije: odlučeno 06.12.2026, eIsprava** (vidi vrh ovog fajla). Istorija izbora: korisnik je želeo ime u stilu „eŠalter“. Slobodni i bez upotrebe u Srbiji (02.12.2026): **ePult** (epult.rs slobodan, epult.com zauzet), **eIsprava** (.rs i .com slobodni), **eLična** (elicna.rs, elična.rs i elicna.com slobodni), mojŠalter (.rs i .com slobodni). Otpada ePečat (državni „e-Pečat u klaudu“). Kandidat „eŠalter“ (korisniku se dopada, još razmišlja). Provereno 02.12.2026: esalter.rs i ešalter.rs su slobodni, ali „eŠalter“ je već naziv državnog servisa Republičkog geodetskog zavoda (esalter.rgz.gov.rs), a esalter.com od 09.2026. koristi hrvatski servis za poreske obrasce. Rizik od zabune sa državom i spora oko imena.
+  - **Novih 20 kandidata (06.12.2026, domeni provereni whois-om; ✓ slobodan, ✗ zauzet):** eOčitaj (.rs ✓ .com ✓), Očitaj (✓ ✓), Očitano (✓ ✓), ČipČitač (✓ ✓), SveUČipu (✓ ✓), eČip (✓ ✗), Čipko (✓ ✗), Šalterko (✓ ✓), Šalter24 (✓ ✓), BrziŠalter (✓ ✓), LakiŠalter (✓ ✓), eProzorče (✓ ✓), eŠtambilj (✓ ✓), Štambilj (✓ ✗), eČinovnik (✓ ✓), eKartoteka (✓ ✓), eUpisnik (✓ ✓), eIspis (✓ ✓), Ispravko (✓ ✗), Idento (✓ ✗). Otpali zbog zauzetog .rs: eKartica, MojaKartica, eČitač, Kartomat, Čitko, Identa, eBiro. Slobodan domen ne znači slobodno ime: pre odluke proveriti žigove (Zavod za intelektualnu svojinu) i prodavnice aplikacija.
 
 - Opis na hover: urađeno u v2.21.0. Novi ekrani dobijaju `.help(...)` za svako dugme i polje.
 

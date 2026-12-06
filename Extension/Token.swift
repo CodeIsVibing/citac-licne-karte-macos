@@ -114,7 +114,7 @@ enum CardEdge {
     /// NSHomeDirectory() is the container here, so the real home comes from the password database.
     static var publishSigning: Bool {
         guard let pw = getpwuid(getuid()), let home = String(validatingUTF8: pw.pointee.pw_dir) else { return false }
-        let url = URL(fileURLWithPath: home + "/Library/Application Support/Citac licne karte drajver/podesavanja.plist")
+        let url = URL(fileURLWithPath: home + "/Library/Application Support/eIsprava drajver/podesavanja.plist")
         let dict = (try? Data(contentsOf: url)).flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
         return dict?["publishSigning"] as? Bool ?? false
     }

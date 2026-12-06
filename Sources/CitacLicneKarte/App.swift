@@ -14,6 +14,10 @@ struct CitacApp: App {
         UserDefaults.standard.register(defaults: [Script.key: true, DriverSettings.key: true])
         if CommandLine.arguments.contains("--self-test") { SelfTest.run() }
         if CommandLine.arguments.contains("--probe") { Probe.run() }
+        // --dump [--full] | --dump-replay file | --dump-anon in out: card snapshot for later development
+        if CommandLine.arguments.contains("--dump") { Dump.run(full: CommandLine.arguments.contains("--full")) }
+        if let i = CommandLine.arguments.firstIndex(of: "--dump-replay"), i + 1 < CommandLine.arguments.count { Dump.replay(CommandLine.arguments[i + 1]) }
+        if let i = CommandLine.arguments.firstIndex(of: "--dump-anon"), i + 2 < CommandLine.arguments.count { Dump.anonymizeFile(CommandLine.arguments[i + 1], CommandLine.arguments[i + 2]) }
         if let i = CommandLine.arguments.firstIndex(of: "--sign-pdf-with-key"), i + 5 < CommandLine.arguments.count { SignCLI.run(Array(CommandLine.arguments[(i + 1)...])) }
         if let i = CommandLine.arguments.firstIndex(of: "--verify-pdf"), i + 1 < CommandLine.arguments.count { VerifyCLI.run(Array(CommandLine.arguments[(i + 1)...])) }
         // --xmlsign-test in.xml out.xml key-pkcs1.der cert.der: ePorezi XML signature with a software key
@@ -75,11 +79,12 @@ struct CitacApp: App {
         MainActor.assumeIsolated { Appearance.apply() }
         TokenDriverRegistration.register()
         DriverSettings.setPublishSigning(UserDefaults.standard.bool(forKey: DriverSettings.key))
-        if !CommandLine.arguments.contains("--demo") { CardWatcherAgent.apply() }
+        if !CommandLine.arguments.contains("--demo") { CardWatcherAgent.apply(); LegacyApp.cleanUp() }
+        ProcessingLog.prune()
     }
 
     var body: some Scene {
-        Window("Čitač lične karte", id: "main") {
+        Window("eIsprava", id: "main") {
             RootView()
                 .id(cyrillic)   // one setting re-renders every screen in the chosen script
                 .environmentObject(monitor)
@@ -90,7 +95,7 @@ struct CitacApp: App {
         .defaultSize(width: 980, height: 680)
         .commands {
             CommandGroup(replacing: .appInfo) {
-                Button(t("O aplikaciji Čitač lične karte")) { About.show() }
+                Button(t("O aplikaciji") + " eIsprava") { About.show() }
                 Button(t("Proveri ažuriranja…")) { Task { await updater.check(manual: true) } }
             }
             CommandGroup(after: .appSettings) {
@@ -123,7 +128,7 @@ enum About {
 
         github.com/\(Repo.slug)
         """, attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor])
-        NSApp.orderFrontStandardAboutPanel(options: [.credits: credits, .applicationName: "Čitač lične karte"])
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: credits, .applicationName: "eIsprava"])
         NSApp.activate(ignoringOtherApps: true)
     }
 }
@@ -541,6 +546,48 @@ enum SelfTest {
                 check(v.expiry == VehicleCard.noEnd && v.daysLeft == nil, "vehicle without end date \(v.expiry)")
             } else { check(false, "vehicle 9999 parse") }
 
+            // --dump: capture, replay and anonymize give the same document; the transport refuses VERIFY
+            for (name, card) in [("id", id), ("medical", med), ("vehicle", veh)] as [(String, CardIO)] {
+                do {
+                    let original = try await CardReader(io: card).read()
+                    let dump = await Dump.capture(card)
+                    let replay = try await CardReader(io: DumpCard(dump)).read()
+                    check(dump.document == original.kind.rawValue, "dump \(name) recognised")
+                    check(replay.groups.flatMap(\.fields) == original.groups.flatMap(\.fields) && replay.photo == original.photo, "dump \(name) replay")
+                    let anon = Dump.anonymize(dump)
+                    let a = try await CardReader(io: DumpCard(anon)).read()
+                    let values = Set(original.groups.flatMap(\.fields).map(\.value).filter { $0.count > 3 })
+                    let leaked = a.groups.flatMap(\.fields).map(\.value).filter { values.contains($0) && !["Републички фонд за здравствено осигурање", "Muško", "Žensko", "Muški", "Ženski"].contains($0) }
+                    check(a.kind == original.kind && a.groups.flatMap(\.fields).count == original.groups.flatMap(\.fields).count, "dump \(name) anonymized structure")
+                    check(leaked.isEmpty && anon.transcript == nil, "dump \(name) anonymized leaks \(leaked)")
+                } catch { check(false, "dump \(name): \(error)") }
+            }
+            check((try? await RecordingIO(id).transmit(APDU.build(0x00, 0x20, 0x00, 0x80))) == nil, "dump refuses VERIFY")
+            // Backup: round trip, wrong password, the read list stays out, settings come back
+            do {
+                let fm = FileManager.default, root = fm.temporaryDirectory.appendingPathComponent("eisprava-backup-test-\(UUID().uuidString)")
+                let src = root.appendingPathComponent("src"), dst = root.appendingPathComponent("dst")
+                try fm.createDirectory(at: src.appendingPathComponent("korisnici-slike"), withIntermediateDirectories: true)
+                try Data("[{\"ime\":\"Petar\"}]".utf8).write(to: src.appendingPathComponent("korisnici.json"))
+                try Data([0xFF, 0xD8, 0xFF, 0x01]).write(to: src.appendingPathComponent("korisnici-slike/a.jpg"))
+                try Data("[]".utf8).write(to: src.appendingPathComponent("ocitano-2026-12-06.json"))
+                let from = UserDefaults(suiteName: "eisprava-test-from")!, to = UserDefaults(suiteName: "eisprava-test-to")!
+                from.set(41, forKey: "workOrderLastNumber"); from.set("Primer doo", forKey: "form.workorder.firm"); from.set("x", forKey: "licenseToken")
+                let sealed = try Backup.seal(Backup.collect(from: src, defaults: from), password: "lozinka123")
+                check((try? Backup.open(sealed, password: "pogresna1")) == nil, "backup wrong password")
+                check((try? Backup.seal(Backup.Payload(), password: "kratka")) == nil, "backup short password")
+                let p = try Backup.open(sealed, password: "lozinka123")
+                check(p.files.keys.sorted() == ["korisnici-slike/a.jpg", "korisnici.json"], "backup files \(p.files.keys.sorted())")
+                try Backup.restore(p, into: dst, defaults: to)   // dst does not exist: nothing goes to the Trash
+                check(fm.contents(atPath: dst.appendingPathComponent("korisnici-slike/a.jpg").path) == Data([0xFF, 0xD8, 0xFF, 0x01]), "backup restore photo")
+                check(to.integer(forKey: "workOrderLastNumber") == 41 && to.string(forKey: "form.workorder.firm") == "Primer doo" && to.object(forKey: "licenseToken") == nil, "backup restore settings")
+                UserDefaults.standard.removePersistentDomain(forName: "eisprava-test-from"); UserDefaults.standard.removePersistentDomain(forName: "eisprava-test-to")
+                try? fm.removeItem(at: root)
+            } catch { check(false, "backup: \(error)") }
+            check(Script.cyrillic("uključite „eIsprava“") == "укључите „eIsprava“", "brand stays Latin \(Script.cyrillic("uključite „eIsprava“"))")
+            check(License.trialColor(30) == .green && License.trialColor(16) == .green && License.trialColor(15) == .orange
+                  && License.trialColor(6) == .orange && License.trialColor(5) == .red && License.trialColor(0) == .red, "trial colors")
+
             check(Script.cyrillic("Ime jednog roditelja") == "Име једног родитеља", "cyrillic \(Script.cyrillic("Ime jednog roditelja"))")
             check(Script.cyrillic("JMBG") == "ЈМБГ" && Script.cyrillic("Nj") == "Њ", "acronym")
             check(Script.cyrillic("Datum promene adrese") == "Датум промене адресе", "cyrillic 2")
@@ -665,28 +712,28 @@ enum SelfTest {
 enum Probe {
     static func mask(_ s: String) -> String { s.isEmpty ? "" : String(s.prefix(1)) + String(repeating: "•", count: max(0, s.count - 1)) }
 
+    /// Field labels with masked values (also used by --dump-replay).
+    static func printDocument(_ d: CardDocument) {
+        print("kind:", d.kind.rawValue, "| photo bytes:", d.photo?.count ?? 0,
+              "| photo decodes:", d.photo.flatMap { NSImage(data: $0) } != nil, "| daysLeft:", d.daysLeft.map(String.init) ?? "nil")
+        for g in d.groups { print("[\(g.title)]"); for f in g.fields {
+            // dates are not personal: show the year so expiry parsing can be checked
+            let shown = f.label.hasPrefix("Važi") || f.label.hasPrefix("Datum izdavanja") ? String(f.value.suffix(5)) : mask(f.value)
+            print("  \(f.label): \(shown) (\(f.value.count))")
+        } }
+    }
+
     static func run() {
         let sem = DispatchSemaphore(value: 0)
         Task.detached {
             do {
-                guard let mgr = TKSmartCardSlotManager.default else { print("no slot manager"); exit(1) }
-                for _ in 0..<30 where mgr.slotNames.isEmpty { try await Task.sleep(for: .milliseconds(100)) }
-                guard let name = mgr.slotNames.first else { print("no reader after 3 s"); exit(1) }
-                guard let slot = await mgr.getSlot(withName: name), let card = slot.makeSmartCard() else { print("no card"); exit(1) }
-                let atr = [UInt8](slot.atr?.bytes ?? Data())
-                print("reader:", name, "atr:", atr.map { String(format: "%02X", $0) }.joined())
-                guard try await card.beginSession() else { print("session refused"); exit(1) }
+                let (card, atr, name) = try await CardSession.open()
+                print("reader:", name, "atr:", Hex.s(atr))
                 defer { card.endSession() }
                 var reader = CardReader(io: SmartCardIO(card: card, atr: atr))
                 reader.progress = { print("step:", $0.title) }
                 let d = try await reader.read()
-                print("kind:", d.kind.rawValue, "| photo bytes:", d.photo?.count ?? 0,
-                      "| photo decodes:", d.photo.flatMap { NSImage(data: $0) } != nil, "| daysLeft:", d.daysLeft.map(String.init) ?? "nil")
-                for g in d.groups { print("[\(g.title)]"); for f in g.fields {
-                    // dates are not personal: show the year so expiry parsing can be checked
-                    let shown = f.label.hasPrefix("Važi") || f.label.hasPrefix("Datum izdavanja") ? String(f.value.suffix(5)) : mask(f.value)
-                    print("  \(f.label): \(shown) (\(f.value.count))")
-                } }
+                printDocument(d)
                 if d.kind != .medical {
                     print("pin tries left:", (try? await reader.pinTriesLeft()).flatMap { $0 }.map(String.init) ?? "nil")
                     for (c, key) in (try? await reader.identities()) ?? [] {

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installs or updates "Čitač lične karte" for macOS from GitHub:
+# Installs or updates "eIsprava" (until 2.31 "Čitač lične karte") for macOS from GitHub:
 # the app (reads and prints Serbian ID, medical and vehicle cards), the card
 # driver for Safari/Chrome/Brave and the Firefox setup for eUprava login.
 # Usage: curl -fsSL https://raw.githubusercontent.com/CodeIsVibing/citac-licne-karte-macos/main/install.sh | bash
@@ -10,12 +10,16 @@
 # code 3 in that case, and the app repeats it through the macOS password dialog.
 set -euo pipefail
 
-APP_VERSION="2.31.1"
-APP_SHA="67f1ff2207da2a6c62bbe218e153ce746b7ceb6e1eaf4ef44fc219bb8be53831"
+APP_VERSION="2.32.0"
+APP_SHA="08ff3914bdc2fdb84324a8cc5297af620d474f954189e59cbaac168c6768b1b2"
 REPO="CodeIsVibing/citac-licne-karte-macos"
-ZIP_URL="https://github.com/$REPO/releases/download/v$APP_VERSION/Citac-licne-karte-$APP_VERSION.zip"
-APP_NAME="Čitač lične karte.app"
+ZIP_URL="https://github.com/$REPO/releases/download/v$APP_VERSION/eIsprava-$APP_VERSION.zip"
+APP_NAME="eIsprava.app"
 APP_PATH="/Applications/$APP_NAME"
+# Name until 2.31. An update started from such a version reopens this path when it is done,
+# so it becomes a link to the new app; the new app removes the link on its first launch.
+LEGACY_PATH="/Applications/Čitač lične karte.app"
+LEGACY_AGENT="rs.citac-licne-karte-macos.card-watcher"
 MODULE_PATH="/Library/Application Support/srb-id-pkcs11/libsrb-id-pkcs11.dylib"
 DRIVER_ID="rs.codeisvibing.citac-licne-karte.token"
 NEEDS_ADMIN_EXIT=3
@@ -34,7 +38,7 @@ OWNER="$(stat -f %Su /dev/console)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-say "Citac licne karte $APP_VERSION"
+say "eIsprava $APP_VERSION"
 
 say "1/3 Preuzimam aplikaciju sa GitHub-a..."
 curl -fL --progress-bar -o "$TMP/app.zip" "$ZIP_URL"
@@ -55,6 +59,7 @@ defaults read /Library/Preferences/org.mozilla.firefox SecurityDevices 2>/dev/nu
 APP_WRITABLE=1
 [ -w /Applications ] || APP_WRITABLE=0
 if [ -e "$APP_PATH" ] && [ -n "$(find "$APP_PATH" ! -user "$(id -un)" -print -quit)" ]; then APP_WRITABLE=0; fi
+if [ -d "$LEGACY_PATH" ] && [ ! -L "$LEGACY_PATH" ] && [ -n "$(find "$LEGACY_PATH" ! -user "$(id -un)" -print -quit)" ]; then APP_WRITABLE=0; fi
 
 if [ $IS_ROOT = 0 ] && { [ $FIREFOX_OK = 0 ] || [ $APP_WRITABLE = 0 ]; }; then
   if ( exec </dev/tty ) 2>/dev/null; then
@@ -69,7 +74,7 @@ as_admin() { if [ $IS_ROOT = 1 ]; then "$@"; else sudo "$@"; fi; }
 
 say "2/3 Instaliram u Applications..."
 # The app updates itself with CITAC_NO_OPEN set and relaunches on its own
-[ -n "${CITAC_NO_OPEN:-}" ] || pkill -x CitacLicneKarte 2>/dev/null || true
+[ -n "${CITAC_NO_OPEN:-}" ] || { pkill -x eIsprava 2>/dev/null; pkill -x CitacLicneKarte 2>/dev/null; true; }
 if [ $APP_WRITABLE = 1 ] && [ $IS_ROOT = 0 ]; then
   rm -rf "$APP_PATH"
   ditto "$NEW_APP" "$APP_PATH"
@@ -78,6 +83,20 @@ else
   as_admin ditto "$NEW_APP" "$APP_PATH"
   # Keep the app owned by the user, so later updates need no password
   [ "$OWNER" = "root" ] || as_admin chown -R "$OWNER":staff "$APP_PATH"
+fi
+
+# Old name ("Čitač lične karte.app", until 2.31): remove it, the data stays and moves on first launch
+if [ -d "$LEGACY_PATH" ] && [ ! -L "$LEGACY_PATH" ]; then
+  [ $IS_ROOT = 1 ] || pluginkit -r "$LEGACY_PATH/Contents/PlugIns/CitacToken.appex" 2>/dev/null || true
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$LEGACY_PATH" 2>/dev/null || true
+  if [ $APP_WRITABLE = 1 ] && [ $IS_ROOT = 0 ]; then rm -rf "$LEGACY_PATH"; else as_admin rm -rf "$LEGACY_PATH"; fi
+  if [ -n "${CITAC_NO_OPEN:-}" ]; then
+    if [ $APP_WRITABLE = 1 ] && [ $IS_ROOT = 0 ]; then ln -s "$APP_NAME" "$LEGACY_PATH"; else as_admin ln -s "$APP_NAME" "$LEGACY_PATH"; fi
+  fi
+  if [ $IS_ROOT = 0 ]; then
+    launchctl bootout "gui/$(id -u)/$LEGACY_AGENT" 2>/dev/null || true
+    rm -f "$HOME/Library/LaunchAgents/$LEGACY_AGENT.plist"
+  fi
 fi
 
 say "3/3 Firefox za prijavu licnom kartom..."
@@ -97,7 +116,7 @@ fi
 
 say "Gotovo."
 cat <<'MSG'
-Aplikacija "Čitač lične karte" je u folderu Applications i u Launchpad-u.
+Aplikacija "eIsprava" je u folderu Applications i u Launchpad-u.
   - Za citanje i stampu: otvorite aplikaciju i ubacite karticu u citac.
   - Za eUpravu i eFakturu: izvadite i ponovo ubacite licnu kartu, pa se
     prijavite u Safari-ju, Chrome-u, Brave-u ili Firefox-u. Ako je Firefox

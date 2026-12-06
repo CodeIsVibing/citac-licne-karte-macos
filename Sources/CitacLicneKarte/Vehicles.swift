@@ -34,7 +34,7 @@ final class RegistrationReminders: ObservableObject {
         center.removePendingNotificationRequests(withIdentifiers: Self.days.map { "registration-\(id)-\($0)" })
         guard let until else { return nil }
         guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else {
-            return "Datum je sačuvan, ali obaveštenja su isključena. Uključite ih u System Settings › Notifications › Čitač lične karte."
+            return "Datum je sačuvan, ali obaveštenja su isključena. Uključite ih u System Settings › Notifications › eIsprava."
         }
         for days in Self.days {
             guard let day = Calendar.current.date(byAdding: .day, value: -days, to: until), day > Date() else { continue }
@@ -307,8 +307,10 @@ final class VehicleStore: ObservableObject {
         v.year = doc.value("Godina proizvodnje"); v.color = doc.value("Boja"); v.fuel = doc.value("Pogonsko gorivo")
         v.owner = doc.field("Vlasnik"); v.ownerAddress = doc.value("Adresa")
         v.visits.append(visit)
+        let known = vehicles.contains { $0.id == id }
         if let i = vehicles.firstIndex(where: { $0.id == id }) { vehicles[i] = v } else { vehicles.append(v) }
         save()
+        ProcessingLog.add(known ? "Dolazak vozila" : "Upisano vozilo", doc, who: v.plate)
         return v
     }
 
@@ -325,6 +327,7 @@ final class VehicleStore: ObservableObject {
     func removeVisit(_ id: String, _ visit: Vehicle.Visit.ID) { update(id) { $0.visits.removeAll { $0.id == visit } } }
 
     func delete(_ v: Vehicle) {
+        ProcessingLog.add("Obrisano vozilo", who: v.plate)
         vehicles.removeAll { $0.id == v.id }
         save()
     }

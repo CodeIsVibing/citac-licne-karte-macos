@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds "Čitač lične karte.app" (universal: Apple Silicon + Intel), signs it
+# Builds "eIsprava.app" (universal: Apple Silicon + Intel), signs it
 # ad-hoc (no Apple Developer account needed) and zips it for a GitHub release.
 # Usage: ./build.sh 2.0.0
 set -euo pipefail
@@ -9,14 +9,14 @@ VERSION="${1:?Usage: ./build.sh <version>}"
 MODULE_VERSION="v0.6.0"
 SHA_ARM="34def9b1c138148e9d27d948baa9aedb34eeaf2e19bc808a0305bd20459eaa09"
 SHA_X64="8c71d4696fd275582a4b8ba4c4678019cf490ddb10eb83956575228b20551e2e"
-APP="dist/Čitač lične karte.app"
-ZIP="dist/Citac-licne-karte-$VERSION.zip"
+APP="dist/eIsprava.app"
+ZIP="dist/eIsprava-$VERSION.zip"
 
 swift build -c release --arch arm64 --arch x86_64
 .build/apple/Products/Release/CitacLicneKarte --self-test
 
 rm -rf dist && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/srb-id-pkcs11"
-cp .build/apple/Products/Release/CitacLicneKarte "$APP/Contents/MacOS/"
+cp .build/apple/Products/Release/CitacLicneKarte "$APP/Contents/MacOS/eIsprava"
 sed "s/__VERSION__/$VERSION/g" packaging/Info.plist > "$APP/Contents/Info.plist"
 cp packaging/setup-firefox.sh LICENSE-THIRD-PARTY.txt "$APP/Contents/Resources/"
 
@@ -50,14 +50,14 @@ lipo -create .build/CitacToken-arm64 .build/CitacToken-x86_64 -output "$APPEX/Co
 sed "s/__VERSION__/$VERSION/g" Extension/Info.plist > "$APPEX/Contents/Info.plist"
 
 # Card watcher: opens the app when a card is inserted (LaunchAgent, see CardWatcherAgent)
-HELPER="$APP/Contents/Helpers/citac-licne-karte-macos-card-watcher"
+HELPER="$APP/Contents/Helpers/eisprava-card-watcher"
 mkdir -p "$APP/Contents/Helpers"
 for arch in arm64 x86_64; do
   swiftc -O -target $arch-apple-macos13 -framework CryptoTokenKit -framework AppKit \
     Helper/CardWatcher.swift -o ".build/card-watcher-$arch"
 done
 lipo -create .build/card-watcher-arm64 .build/card-watcher-x86_64 -output "$HELPER"
-codesign --force --sign - --identifier rs.citac-licne-karte-macos.card-watcher \
+codesign --force --sign - --identifier rs.eisprava.card-watcher \
   --entitlements packaging/entitlements.plist "$HELPER"
 
 # Sign inside out: the extension keeps its own sandbox entitlements

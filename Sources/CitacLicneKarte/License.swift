@@ -108,6 +108,10 @@ final class License: ObservableObject {
         return (package ?? .licni) >= f.package && package != nil
     }
 
+    /// Trial countdown color: green 30 to 16 days, orange 15 to 6, red 5 to 0. Nil outside the trial.
+    nonisolated static func trialColor(_ days: Int) -> Color { days > 15 ? .green : days > 5 ? .orange : .red }
+    var statusColor: Color? { package == nil && inTrial ? Self.trialColor(trialDaysLeft) : nil }
+
     /// One line for the sidebar.
     var status: String {
         if let p = package { return "Paket \(p.title)" }
@@ -242,9 +246,9 @@ struct LicenseView: View {
                 Panel {
                     HStack(spacing: 12) {
                         Image(systemName: license.package != nil ? "checkmark.seal.fill" : license.inTrial ? "clock" : "lock.open")
-                            .font(.title2).foregroundStyle(license.package != nil ? Color.green : Color.brand).frame(width: 28)
+                            .font(.title2).foregroundStyle(license.package != nil ? Color.green : license.statusColor ?? Color.brand).frame(width: 28)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(t(license.status)).font(.headline)
+                            Text(t(license.status)).font(.headline).foregroundStyle(license.statusColor ?? Color.primary)
                             Text(t(detail)).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer()
@@ -258,10 +262,10 @@ struct LicenseView: View {
                             TextField(t("XXXXX-XXXXX-XXXXX-XXXXX"), text: $key)
                                 .textFieldStyle(.roundedBorder).font(.body.monospaced()).frame(maxWidth: 300)
                                 .onSubmit { Task { await activate() } }
-                                .help(t("Ključ iz emaila koji ste dobili posle kupovine. Svaki ključ važi za jedan Mac."))
+                                .help(t("Ključ iz emaila koji ste dobili posle kupovine. Svaki ključ važi za jedan računar."))
                             Button(t(license.busy ? "Aktiviram…" : "Aktiviraj")) { Task { await activate() } }
                                 .buttonStyle(SoftButtonStyle(prominent: true)).disabled(key.count < 20 || license.busy)
-                                .help(t("Proverava ključ na serveru i vezuje ga za ovaj Mac."))
+                                .help(t("Proverava ključ na serveru i vezuje ga za ovaj računar."))
                         }
                         HStack(spacing: 8) {
                             Button(t("Pogledaj pakete i cene")) { NSWorkspace.shared.open(License.packagesURL) }
@@ -271,9 +275,9 @@ struct LicenseView: View {
                     }
                 } else {
                     HStack(spacing: 8) {
-                        Button(t(license.busy ? "Odjavljujem…" : "Odjavi ovaj Mac")) { Task { await deactivate() } }
+                        Button(t(license.busy ? "Odjavljujem…" : "Odjavi ovaj računar")) { Task { await deactivate() } }
                             .buttonStyle(SoftButtonStyle()).disabled(license.busy)
-                            .help(t("Oslobađa ključ, da biste ga aktivirali na drugom Mac-u. Ovaj Mac posle toga radi kao besplatna verzija."))
+                            .help(t("Oslobađa ključ, da biste ga aktivirali na drugom računaru. Ovaj računar posle toga radi kao besplatna verzija."))
                         Button(t("Proveri licencu")) { Task { await license.refresh(force: true) } }
                             .buttonStyle(SoftButtonStyle()).disabled(license.busy)
                             .help(t("Ponovo proverava licencu na serveru, na primer posle obnove pretplate."))
@@ -285,7 +289,7 @@ struct LicenseView: View {
                         .foregroundStyle(ok ? .green : .orange).fixedSize(horizontal: false, vertical: true)
                 }
                 packages
-                Text(t("Oznaka ovog Mac-a: \(License.macID.prefix(8)). Uz nju se šalju model Mac-a i verzije macOS-a i aplikacije, bez ličnih podataka, da jedan ključ važi za jedan Mac i da proba traje 30 dana po Mac-u."))
+                Text(t("Oznaka ovog Mac-a: \(License.macID.prefix(8)). Uz nju se šalju model Mac-a i verzije macOS-a i aplikacije, bez ličnih podataka, da jedan ključ važi za jedan računar i da proba traje 30 dana po Mac-u."))
                     .font(.caption).foregroundStyle(.tertiary).textSelection(.enabled)
             }
             .padding(28).frame(maxWidth: 720, alignment: .leading).frame(maxWidth: .infinity)
@@ -296,7 +300,7 @@ struct LicenseView: View {
     private var pageButton: some View {
         Button(t("Moja licenca na internetu")) { NSWorkspace.shared.open(License.pageURL) }
             .buttonStyle(SoftButtonStyle())
-            .help(t("Stranica sa paketom, rokom i Mac-om na kom je ključ. Tu se ključ oslobađa sa Mac-a koji više ne koristite."))
+            .help(t("Stranica sa paketom, rokom i računarom na kom je ključ. Tu se ključ oslobađa sa računara koji više ne koristite."))
     }
 
     private var detail: String {
@@ -319,7 +323,7 @@ struct LicenseView: View {
                 ForEach([License.Feature.batchSign, .guest, .autoPrint, .history, .export, .forms, .autoType, .members, .vehicles], id: \.title) { f in row(f.title, "Poslovni") }
             }
             .font(.callout)
-            Text(t("Lični: 1.990 din godišnje, jedan Mac. Poslovni: 5.990 din godišnje po Mac-u, sa popustom od 10% za 3 Mac-a, 20% za 5 i 30% za 10 i više."))
+            Text(t("Lični: 1.990 din godišnje, jedan računar. Poslovni: 5.990 din godišnje po računaru, sa popustom od 10% za 3 računara, 20% za 5 i 30% za 10 i više."))
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -333,13 +337,13 @@ struct LicenseView: View {
 
     private func activate() async {
         message = nil
-        do { try await License.shared.activate(key); message = ("Ključ je aktiviran na ovom Mac-u.", true); key = "" }
+        do { try await License.shared.activate(key); message = ("Ključ je aktiviran na ovom računaru.", true); key = "" }
         catch { message = (error.localizedDescription, false) }
     }
 
     private func deactivate() async {
         message = nil
-        do { try await License.shared.deactivate(); message = ("Ovaj Mac je odjavljen. Ključ možete aktivirati na drugom Mac-u.", true) }
+        do { try await License.shared.deactivate(); message = ("Ovaj računar je odjavljen. Ključ možete aktivirati na drugom računaru.", true) }
         catch { message = (error.localizedDescription, false) }
     }
 }

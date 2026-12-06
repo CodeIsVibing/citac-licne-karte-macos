@@ -37,7 +37,11 @@ Istraživanje: 05.12.2026. Pravni osnov je novi Zakon o oružju i municiji („S
 ## TODO
 
 ### 0. Preduslov (bez ovoga ništa dalje)
-- [ ] Nabaviti pravi oružni list i dozvolu za nošenje i snimiti ih sa `--probe`: ATR, aplikacije i fajlovi na čipu.
+- [ ] Nabaviti pravi oružni list i dozvolu za nošenje i snimiti ih (v2.32.0, komanda `--dump --full`, uz pristanak vlasnika):
+  1. Kopija aplikacije sa debug binarnim i entitlement-om (kao za `--probe`), pa `eIsprava --dump --full` kroz `script -q /dev/null`. Traje 20 do 60 minuta; šalje samo SELECT, READ BINARY, READ RECORD, GET RESPONSE i GET DATA, nikad PIN.
+  2. Snimak je šifrovan u `~/Documents/eIsprava snimci kartica/` (ključ u `~/Documents/kredencijali/eIsprava-snimci-kartica-kljuc`). Proveriti: `--dump-replay <fajl>`.
+  3. Fotografisati odštampana polja kartice i, ako je dostupan, ekran MUP CEDO aplikacije za isti oružni list.
+  4. Kada se format odredi: anonimni fixture za testove (`--dump-anon in out.json`), pa original obrisati.
 - [ ] Odrediti format podataka (BER kao saobraćajna ili nešto drugo) i da li čitanje traži PIN.
 - [ ] Ako je MUP CEDO dostupan, uporediti njegov prikaz sa onim što pročitamo.
 - [ ] Prepoznati vrstu isprave: oružni list za ličnu bezbednost, za držanje i nošenje, za pravna lica, kolekcionarski, dozvola za nošenje (čl. 24, 46).

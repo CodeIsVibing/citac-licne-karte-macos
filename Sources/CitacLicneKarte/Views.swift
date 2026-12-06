@@ -124,8 +124,9 @@ struct RootView: View {
                     Divider()
                     VStack(spacing: 2) {
                         SidebarRow(route: .license, selection: $monitor.route) {
-                            Label { Text(t(license.status)).lineLimit(1) } icon: {
+                            Label { Text(t(license.status)).lineLimit(1).foregroundStyle(license.statusColor ?? Color.primary) } icon: {
                                 Image(systemName: license.package != nil ? "checkmark.seal" : license.inTrial ? "clock" : "lock.open")
+                                    .foregroundStyle(license.statusColor ?? Color.secondary)
                             }
                         }
                         .help(t("Proba, paketi i licencni ključ."))
@@ -165,7 +166,7 @@ struct RootView: View {
             }
             .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
             // The window title follows the chosen script (the scene title stays Latin)
-            .navigationTitle(t("Čitač lične karte"))
+            .navigationTitle("eIsprava")
         }
         .task {
             await license.refresh()
@@ -788,7 +789,7 @@ struct CertificatePanel: View {
         guard canNotify else { return }
         let center = UNUserNotificationCenter.current()
         guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else {
-            reminderError = "Obaveštenja su isključena. Uključite ih u System Settings › Notifications › Čitač lične karte."
+            reminderError = "Obaveštenja su isključena. Uključite ih u System Settings › Notifications › eIsprava."
             return
         }
         reminderError = nil

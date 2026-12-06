@@ -349,7 +349,7 @@ enum Script {
     /// Names of programs, formats and services that stay in Latin script in Cyrillic text.
     private static let keepLatin: Set<String> = [
         "Safari", "Chrome", "Brave", "Edge", "Firefox", "Vivaldi", "Adobe", "Reader", "Finder", "Mac", "macOS", "GitHub",
-        "ConsentID", "Excel", "CSV", "PDF", "PAdES", "CMS", "eID", "ID", "CA", "OK", "Cmd", "Launchpad", "Terminal",
+        "eIsprava", "ConsentID", "Excel", "CSV", "PDF", "PAdES", "CMS", "eID", "ID", "CA", "OK", "Cmd", "Launchpad", "Terminal",
         "System", "Settings", "Notifications", "Always", "Allow", "Shut", "Down", "Preview", "SEF", "RFZO", "Mobi", "SMS",
         "Auth", "Sign", "OpenDocument", "RTF", "HTML", "doc", "docx", "odt", "rtf", "html", "USB", "SmartBox", "Acrobat",
         "Apple", "Google", "Microsoft", "Office", "Pages", "Numbers", "Keynote", "Outlook", "Gmail", "Touch", "Face",

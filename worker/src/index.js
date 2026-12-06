@@ -7,7 +7,7 @@ import { LICENSE_PAGE } from "./license-page.js";
 
 const MAX_BODY = 20000;
 // Name in the subject and header; change here when the app gets its final name.
-const APP = "eŠalter";
+const APP = "eIsprava";
 const KINDS = {
   message: { label: "Poruka", color: "#2563eb" },
   report: { label: "Izveštaj o čitaču", color: "#d97706" },

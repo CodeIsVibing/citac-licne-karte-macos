@@ -1,4 +1,6 @@
-# Čitač lične karte za Mac
+# eIsprava za Mac
+
+Do verzije 2.31 aplikacija se zvala „Čitač lične karte“. Ažuriranje na novo ime je automatsko i čuva sve podatke.
 
 Aplikacija za macOS koja čita srpsku ličnu kartu, zdravstvenu knjižicu i saobraćajnu dozvolu sa čipom, prikazuje podatke i fotografiju, štampa ih i čuva kao PDF. Usput podešava Firefox za prijavu ličnom kartom na eUpravu i eFakturu (SEF).
 
@@ -22,7 +24,7 @@ curl -fsSL https://raw.githubusercontent.com/CodeIsVibing/citac-licne-karte-maco
 ```
 
 3. Unesite lozinku Mac-a kada je Terminal zatraži. Dok kucate, slova se ne vide. To je normalno.
-4. Aplikacija **Čitač lične karte** se sama otvara. Posle je nalazite u folderu Applications i u Launchpad-u.
+4. Aplikacija **eIsprava** se sama otvara. Posle je nalazite u folderu Applications i u Launchpad-u.
 
 Potreban je macOS 13 (Ventura) ili noviji, na Apple Silicon ili Intel Mac-u (Mac-ovi od 2017. godine).
 
@@ -36,6 +38,8 @@ Potreban je macOS 13 (Ventura) ili noviji, na Apple Silicon ili Intel Mac-u (Mac
 - **Štampa i PDF** u rasporedu kao zvanični izveštaj, sa nazivima polja na ćirilici ili latinici. Opcija „Štampaj odmah po čitanju kartice“ štampa svaku ubačenu karticu bez klika.
 - **Ćirilica ili latinica** za celu aplikaciju, podatke sa kartice i štampu, jednim izborom u Podešavanjima. Ćirilica je podrazumevana; imena programa, ekstenzije, tablice i marka vozila ostaju kao u originalu.
 - **Kopiranje jednim klikom:** klik na JMBG, adresu ili bilo koji podatak ga kopira.
+- **Rezervna kopija evidencije** (Podešavanja > Podaci): članovi sa slikama, vozila, dolasci, članarine i brojač radnih naloga u jednom fajlu sa lozinkom. Isti fajl prenosi evidenciju na drugi računar.
+- **Dnevnik obrade podataka i izjava o obradi** (Podešavanja > Podaci): ko je kada očitan, štampan ili sačuvan, bez JMBG-a, sa izvozom u Excel. Izjava je gotov tekst za politiku privatnosti ili inspekciju.
 - **Lista očitanih dokumenata** sa izvozom u Excel (CSV). Klik na „Očitano“ otvara veći pregled sa pretragom.
 - **Upozorenje za istek:** narandžasto kada dokument ističe za manje od 60 dana, crveno kada je istekao. Saobraćajna dozvola bez roka važenja (nove kartice) piše se zeleno „bez roka važenja“; stara sa datumom se ne prikazuje kao istekla, jer ne mora da se menja.
 - **Saobraćajna dozvola:** svi podaci o vozilu i vlasniku, dugmad za ugovor o kupoprodaji vozila i komisionu prodaju sa već upisanim vozilom, kopiranje broja šasije i vodič „Promena vlasnika: korak po korak“ (overa, porez, osiguranje, MUP).
@@ -81,10 +85,10 @@ Aplikacija se distribuira preko GitHub-a, bez Apple Developer naloga. Komanda u 
 ## Uklanjanje
 
 ```bash
-launchctl bootout gui/$(id -u)/rs.citac-licne-karte-macos.card-watcher
-rm -f ~/Library/LaunchAgents/rs.citac-licne-karte-macos.card-watcher.plist
-pluginkit -r "/Applications/Čitač lične karte.app/Contents/PlugIns/CitacToken.appex"
-sudo rm -rf "/Applications/Čitač lične karte.app"
+launchctl bootout gui/$(id -u)/rs.eisprava.card-watcher
+rm -f ~/Library/LaunchAgents/rs.eisprava.card-watcher.plist
+pluginkit -r "/Applications/eIsprava.app/Contents/PlugIns/CitacToken.appex"
+sudo rm -rf "/Applications/eIsprava.app"
 sudo defaults delete /Library/Preferences/org.mozilla.firefox SecurityDevices
 sudo rm -r "/Library/Application Support/srb-id-pkcs11"
 ```

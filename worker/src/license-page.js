@@ -6,7 +6,7 @@ export const LICENSE_PAGE = `<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Moja licenca · Čitač lične karte</title>
+<title>Moja licenca · eIsprava</title>
 <style>
   :root {
     --bg: #f5f5f7; --card: #fff; --text: #1d1d1f; --muted: #6e6e73; --line: #e3e3e8;
@@ -56,7 +56,7 @@ export const LICENSE_PAGE = `<!DOCTYPE html>
 <body>
 <main>
   <h1>Moja licenca</h1>
-  <p class="lead">Čitač lične karte za Mac. Upišite licencni ključ iz mejla da vidite paket, rok važenja i Mac na kom je ključ aktiviran.</p>
+  <p class="lead">eIsprava za Mac. Upišite licencni ključ iz mejla da vidite paket, rok važenja i računar na kom je ključ aktiviran.</p>
 
   <form class="card" id="form" autocomplete="off">
     <label for="key">Licencni ključ</label>
@@ -110,21 +110,21 @@ export const LICENSE_PAGE = `<!DOCTYPE html>
       const p = document.createElement("p");
       p.className = "note";
       p.style.margin = "0";
-      p.textContent = "Ključ nije aktiviran ni na jednom Mac-u. Aktivirajte ga u aplikaciji: Podešavanja, pa Licenca.";
+      p.textContent = "Ključ nije aktiviran ni na jednom računaru. Aktivirajte ga u aplikaciji: Podešavanja, pa Licenca.";
       box.append(p);
     } else {
-      const h = text(document.createElement("h2"), "Aktiviran na Mac-u");
+      const h = text(document.createElement("h2"), "Aktiviran na računaru");
       const dl = document.createElement("dl");
       for (const [k, v] of [["Mac", d.mac.model], ["macOS", d.mac.os], ["Verzija aplikacije", d.mac.version], ["Poslednji put", d.mac.last]]) {
         if (!v) continue;
         dl.append(text(document.createElement("dt"), k), text(document.createElement("dd"), v));
       }
-      const free = text(document.createElement("button"), "Oslobodi ključ sa ovog Mac-a");
+      const free = text(document.createElement("button"), "Oslobodi ključ sa ovog računara");
       free.type = "button";
       free.style.marginTop = "16px";
       const confirm = document.createElement("div");
       confirm.className = "confirm";
-      const warn = text(document.createElement("p"), "Aplikacija na tom Mac-u prelazi na besplatnu verziju. Ključ zatim aktivirate na novom Mac-u. Ako je stari Mac i dalje kod vas, jednostavnije je da u njegovoj aplikaciji izaberete „Odjavi ovaj Mac“.");
+      const warn = text(document.createElement("p"), "Aplikacija na tom računaru prelazi na besplatnu verziju. Ključ zatim aktivirate na novom računaru. Ako je stari računar i dalje kod vas, jednostavnije je da u njegovoj aplikaciji izaberete „Odjavi ovaj računar“.");
       const yes = text(document.createElement("button"), "Oslobodi ključ");
       yes.type = "button"; yes.className = "danger";
       const no = text(document.createElement("button"), "Odustani");
@@ -136,7 +136,7 @@ export const LICENSE_PAGE = `<!DOCTYPE html>
         yes.disabled = no.disabled = true;
         try {
           await call("oslobodi");
-          const done = text(document.createElement("p"), "Ključ je oslobođen. Aktivirajte ga u aplikaciji na novom Mac-u.");
+          const done = text(document.createElement("p"), "Ključ je oslobođen. Aktivirajte ga u aplikaciji na novom računaru.");
           done.className = "done";
           box.replaceChildren(done);
         } catch (e) {

@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key><string>sr</string>
-	<key>CFBundleExecutable</key><string>CitacLicneKarte</string>
+	<key>CFBundleExecutable</key><string>eIsprava</string>
 	<key>CFBundleIconFile</key><string>AppIcon</string>
 	<key>CFBundleIdentifier</key><string>rs.codeisvibing.citac-licne-karte</string>
-	<key>CFBundleName</key><string>Čitač lične karte</string>
-	<key>CFBundleDisplayName</key><string>Čitač lične karte</string>
+	<key>CFBundleName</key><string>eIsprava</string>
+	<key>CFBundleDisplayName</key><string>eIsprava</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>__VERSION__</string>
 	<key>CFBundleVersion</key><string>__VERSION__</string>

@@ -4,8 +4,8 @@
 <dict>
 	<key>CFBundleExecutable</key><string>CitacToken</string>
 	<key>CFBundleIdentifier</key><string>rs.codeisvibing.citac-licne-karte.token</string>
-	<key>CFBundleName</key><string>Licna karta</string>
-	<key>CFBundleDisplayName</key><string>Lična karta (Srbija)</string>
+	<key>CFBundleName</key><string>eIsprava drajver</string>
+	<key>CFBundleDisplayName</key><string>eIsprava: lična karta (Srbija)</string>
 	<key>CFBundlePackageType</key><string>XPC!</string>
 	<key>CFBundleShortVersionString</key><string>__VERSION__</string>
 	<key>CFBundleVersion</key><string>__VERSION__</string>

@@ -38,6 +38,7 @@ struct SettingsView: View {
             general.tabItem { Label(t("Opšte"), systemImage: "gearshape") }.tag(0)
             reading.tabItem { Label(t("Čitanje i štampa"), systemImage: "printer") }.tag(1)
             portals.tabItem { Label(t("Portali"), systemImage: "globe") }.tag(2)
+            DataSettingsView().tabItem { Label(t("Podaci"), systemImage: "externaldrive") }.tag(3)
         }
         .frame(width: 520)
     }

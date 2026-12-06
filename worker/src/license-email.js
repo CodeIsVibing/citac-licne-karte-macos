@@ -57,7 +57,7 @@ export function licenseEmail(order) {
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5e7eb;border-radius:12px;overflow:hidden">
           <tr><td style="padding:16px 18px 6px">
             <span style="display:inline-block;background:${p.color};color:#fff;font-size:12px;font-weight:700;letter-spacing:.04em;padding:4px 10px;border-radius:999px">PAKET ${esc(p.name.toUpperCase())}</span>
-            <span style="color:#6b7280;font-size:13px;margin-left:8px">${item.keys.length} ${item.keys.length === 1 ? "ključ" : "ključa"} · ${item.keys.length === 1 ? "jedan Mac" : item.keys.length + " Mac-a"}</span>
+            <span style="color:#6b7280;font-size:13px;margin-left:8px">${item.keys.length} ${item.keys.length === 1 ? "ključ" : "ključa"} · ${item.keys.length === 1 ? "jedan računar" : item.keys.length + " računara"}</span>
           </td></tr>
           <tr><td style="padding:8px 18px 4px">
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${keys}
@@ -88,14 +88,14 @@ export function licenseEmail(order) {
       <tr><td style="padding:28px 28px 8px">
         <div style="font-size:15px;font-weight:700;color:#2563eb;letter-spacing:.01em">${esc(order.app)}</div>
         <div style="font-size:26px;font-weight:700;color:#111827;margin-top:6px">Hvala na kupovini</div>
-        <div style="font-size:15px;line-height:1.55;color:#4b5563;margin-top:8px">Vaši licencni ključevi su ispod. Svaki ključ važi za jedan Mac, do <b>${esc(order.validUntil)}</b>${order.validUntil.endsWith(".") ? "" : "."}</div>
+        <div style="font-size:15px;line-height:1.55;color:#4b5563;margin-top:8px">Vaši licencni ključevi su ispod. Svaki ključ važi za jedan računar, do <b>${esc(order.validUntil)}</b>${order.validUntil.endsWith(".") ? "" : "."}</div>
       </td></tr>
       <tr><td style="padding:18px 28px 22px">
         <div style="font-size:12px;font-weight:600;color:#6b7280;letter-spacing:.06em;text-transform:uppercase;margin-bottom:10px">Kako da aktivirate</div>
         <table role="presentation" cellpadding="0" cellspacing="0" style="font-size:14px;color:#374151;line-height:1.5">
-          <tr><td style="padding:3px 10px 3px 0;color:#2563eb;font-weight:700;vertical-align:top">1</td><td style="padding:3px 0">Otvorite aplikaciju na Mac-u.</td></tr>
+          <tr><td style="padding:3px 10px 3px 0;color:#2563eb;font-weight:700;vertical-align:top">1</td><td style="padding:3px 0">Otvorite aplikaciju na računaru.</td></tr>
           <tr><td style="padding:3px 10px 3px 0;color:#2563eb;font-weight:700;vertical-align:top">2</td><td style="padding:3px 0">U meniju izaberite <b>Licenca</b>.</td></tr>
-          <tr><td style="padding:3px 10px 3px 0;color:#2563eb;font-weight:700;vertical-align:top">3</td><td style="padding:3px 0">Nalepite jedan ključ. Na svaki Mac ide drugi ključ.</td></tr>
+          <tr><td style="padding:3px 10px 3px 0;color:#2563eb;font-weight:700;vertical-align:top">3</td><td style="padding:3px 0">Nalepite jedan ključ. Na svaki računar ide drugi ključ.</td></tr>
         </table>
       </td></tr>${groups}
       <tr><td style="padding:0 28px 24px">
@@ -117,7 +117,7 @@ export function licenseEmail(order) {
 
   const plain = [
     `${order.app}: Hvala na kupovini`, "",
-    `Vaši licencni ključevi. Svaki ključ važi za jedan Mac, do ${order.validUntil}${order.validUntil.endsWith(".") ? "" : "."}`, "",
+    `Vaši licencni ključevi. Svaki ključ važi za jedan računar, do ${order.validUntil}${order.validUntil.endsWith(".") ? "" : "."}`, "",
     "Kako da aktivirate: otvorite aplikaciju, u meniju izaberite Licenca i nalepite jedan ključ.", "",
     ...order.items.flatMap((item) => [
       `PAKET ${PACKAGES[item.pkg].name.toUpperCase()}`,

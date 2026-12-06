@@ -24,14 +24,14 @@ enum Uninstaller {
         if fx.module || fx.policy {
             let cmd = "rm -rf " + Admin.shellQuote((FirefoxStatus.module as NSString).deletingLastPathComponent)
                 + "; defaults delete /Library/Preferences/org.mozilla.firefox SecurityDevices 2>/dev/null; true"
-            if case .failure = await Admin.run(cmd, prompt: "Čitač lične karte uklanja podešavanje Firefox-a za ličnu kartu.") {
+            if case .failure = await Admin.run(cmd, prompt: "eIsprava uklanja podešavanje Firefox-a za ličnu kartu.") {
                 outcome.firefoxLeft = true
             }
         }
 
         let fm = FileManager.default, lib = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library")
         let id = Bundle.main.bundleIdentifier ?? "rs.codeisvibing.citac-licne-karte"
-        for path in [HistoryStore.dir.path, DriverSettings.dir.path, "Caches/\(id)", "HTTPStorages/\(id)", "Saved Application State/\(id).savedState"] {
+        for path in [HistoryStore.dir.path, HistoryStore.legacyDir.path, DriverSettings.dir.path, DriverSettings.legacyDir.path, "Caches/\(id)", "HTTPStorages/\(id)", "Saved Application State/\(id).savedState"] {
             try? fm.removeItem(at: path.hasPrefix("/") ? URL(fileURLWithPath: path) : lib.appendingPathComponent(path))
         }
         UserDefaults.standard.removePersistentDomain(forName: id)

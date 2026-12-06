@@ -5,6 +5,6 @@
 	<key>com.apple.security.app-sandbox</key><true/>
 	<key>com.apple.security.smartcard</key><true/>
 	<key>com.apple.security.temporary-exception.files.home-relative-path.read-only</key>
-	<array><string>/Library/Application Support/Citac licne karte drajver/</string></array>
+	<array><string>/Library/Application Support/eIsprava drajver/</string></array>
 </dict>
 </plist>
