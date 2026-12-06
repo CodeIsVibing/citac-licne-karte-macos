@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.32.1 (2026-12-06)
+
+- **Link ka stranici sa paketima** (dugme „Šta sadrži paket“ u aplikaciji i u emailu sa ključevima) vodi na queenofcompass.com/eisprava/, u skladu sa novim imenom. Ranije je vodio na adresu po imenu koje je bilo samo kandidat.
+
 ## v2.32.0 (2026-12-06)
 
 - **Novo ime: eIsprava.** Aplikacija se do sada zvala „Čitač lične karte“. Ažuriranje je automatsko: stara aplikacija se uklanja iz foldera Applications, nova se otvara sama, a evidencija članova i vozila, podešavanja, licenca, dozvola za „Upiši u formu“ i prijava u Safari-ju ostaju. Ikonicu stare aplikacije u Dock-u zamenite novom.

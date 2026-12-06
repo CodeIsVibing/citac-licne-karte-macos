@@ -77,7 +77,7 @@ Nova kartica (ATR "SCE 8.0-C2V0") ima samo jedan sertifikat (7102, autentifikaci
 
 - **Fiskalni račun za svaku prodaju građanima**, elektronski, poslat mejlom. Sopstveni ESIR bi morao da prođe odobrenje Poreske uprave; jednostavnije je odobreni ESIR sa API-jem (na primer po računu, uz virtuelni PFR Poreske uprave). Razdvojiti fizička lica (fiskalni račun) i firme/preduzetnike (račun sa PIB-om kupca i eFaktura). Šemu potvrditi sa knjigovođom.
 - **eFaktura (SEF) automatski za firme** preko SEF API-ja (API ključ iz SEF naloga QoC).
-- **Stranica sa opisom paketa** (sekcije `#paket-licni` i `#paket-poslovni`): na nju vode dugmad „Šta sadrži paket …“ iz emaila sa ključevima. Adresa je u `worker/src/license-email.js` (`PACKAGES_URL`), sada privremeno queenofcompass.com/esalter/.
+- **Stranica sa opisom paketa** (sekcije `#paket-licni` i `#paket-poslovni`): na nju vode dugmad „Šta sadrži paket …“ iz emaila sa ključevima. Adresa je u `worker/src/license-email.js` (`PACKAGES_URL`), sada privremeno queenofcompass.com/eisprava/.
 - **Stranica za kupovinu** sa uslovima korišćenja, politikom privatnosti i pravilima o povraćaju novca (banka to traži pre odobrenja internet prodaje).
 - **Stranica za kupce „Moja licenca“: urađeno u v2.27.0** (GET /licenca na Worker-u): pregled ključa i oslobađanje ključa sa Mac-a. Ključ je dokaz vlasništva, kao u aplikaciji. **Promena email adrese naloga čeka slanje mejla kupcima:** Email Routing (`send_email`) šalje samo na proverenu adresu (TO). Treba Cloudflare Email Service (slanje na bilo koju adresu) ili drugi servis; isto treba i za automatsko slanje ključeva posle kupovine.
 - **Adresa za podršku kupcima:** verovatno `<ime-aplikacije>@<qoc domen>`, zavisi od konačnog imena.

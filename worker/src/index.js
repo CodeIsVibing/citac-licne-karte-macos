@@ -53,7 +53,7 @@ export default {
       ["Primljeno", when],
     ];
     const details = m.details ? String(m.details).slice(0, 8000) : "";
-    // Short and personal: "eŠalter · Poruka od kupac" (the part of the email before @, else the installation id)
+    // Short and personal: "eIsprava · Poruka od kupac" (the part of the email before @, else the installation id)
     const who = reply ? reply.split("@")[0] : `instalacije ${one(m.install) || "nepoznate"}`;
     const subject = `${APP} · ${kind.label} od ${who}`;
 

@@ -11,7 +11,7 @@ final class License: ObservableObject {
     static let server = URL(string: "https://citac-licne-karte-kontakt.akl-okidac.workers.dev/licenca/")!
     /// "Moja licenca": package, expiry, the Mac the key is on, and freeing it from a Mac that is gone.
     static let pageURL = URL(string: "https://citac-licne-karte-kontakt.akl-okidac.workers.dev/licenca")!
-    static let packagesURL = URL(string: "https://queenofcompass.com/esalter/")!   // TODO: page does not exist yet
+    static let packagesURL = URL(string: "https://queenofcompass.com/eisprava/")!   // TODO: page does not exist yet
     private nonisolated static let publicKey = try! Curve25519.Signing.PublicKey(rawRepresentation: Data(base64Encoded: "41w/ol75MxteF1VA/XnBuj2EvJK8sVlRRdF6QOfTb6U=")!)
     static let trialDays = 30
 

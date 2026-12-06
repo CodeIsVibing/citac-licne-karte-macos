@@ -4,7 +4,7 @@
 
 // Page with the package descriptions; each package has its own section (#paket-licni, #paket-poslovni).
 // TODO: the page does not exist yet (ROADMAP: stranica za kupovinu na QoC domenu).
-export const PACKAGES_URL = "https://queenofcompass.com/esalter/";
+export const PACKAGES_URL = "https://queenofcompass.com/eisprava/";
 
 export const PACKAGES = {
   licni: {

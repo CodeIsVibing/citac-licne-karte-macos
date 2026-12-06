@@ -10,8 +10,8 @@
 # code 3 in that case, and the app repeats it through the macOS password dialog.
 set -euo pipefail
 
-APP_VERSION="2.32.0"
-APP_SHA="08ff3914bdc2fdb84324a8cc5297af620d474f954189e59cbaac168c6768b1b2"
+APP_VERSION="2.32.1"
+APP_SHA="b08c4caa09f263e4d95dedf245255a91feaf7fd7378191cfde06784c20d682b5"
 REPO="CodeIsVibing/citac-licne-karte-macos"
 ZIP_URL="https://github.com/$REPO/releases/download/v$APP_VERSION/eIsprava-$APP_VERSION.zip"
 APP_NAME="eIsprava.app"
